@@ -3038,10 +3038,10 @@
     <div id="openaiCompatWrap" class="compat-box" style="display:none">
       <label class="field-label"><span id="lblOpenAiPreset">Provedor</span>
         <select id="openaiPresetSelect" onchange="applyOpenAiPreset(this.value)">
-          <option value="openrouter">OpenRouter: Gemma 4 31B (grátis · ~50/dia)</option>
+          <option value="openrouter" selected>OpenRouter: Gemma 4 31B (grátis · ~50/dia)</option>
           <option value="openrouter_nemotron">OpenRouter: Nemotron 3 Ultra (grátis · ~50/dia)</option>
           <option value="groq">Groq: gpt-oss-120b (grátis · só chat e eventos)</option>
-          <option value="deepseek" selected>DeepSeek: deepseek-flash (pago por uso)</option>
+          <option value="deepseek">DeepSeek: deepseek-chat (pago por uso)</option>
           <option value="mistral">Mistral: mistral-small-latest</option>
           <option value="together">Together: Llama 3.3 70B</option>
           <option value="custom">Personalizado (qualquer API compatível com OpenAI)</option>
@@ -3049,10 +3049,10 @@
       </label>
       <div id="openaiPresetHint" class="preset-hint"></div>
       <label class="field-label"><span id="lblOpenAiUrl">URL base da API</span>
-        <input type="url" id="customBaseUrlInput" placeholder="https://api.deepseek.com/v1" oninput="updateCompatKeyOrigin(this.value)" autocomplete="off" />
+        <input type="url" id="customBaseUrlInput" placeholder="https://api.groq.com/openai/v1" oninput="updateCompatKeyOrigin(this.value)" autocomplete="off" />
       </label>
       <label class="field-label"><span id="lblOpenAiModel">Nome do modelo</span>
-        <input type="text" id="customModelInput" placeholder="deepseek-flash" autocomplete="off" />
+        <input type="text" id="customModelInput" placeholder="openai/gpt-oss-120b" autocomplete="off" />
       </label>
       <label class="field-label" id="compatSecondaryKeyWrap" style="display:none">
         <div class="field-top">
@@ -6105,7 +6105,7 @@ const OPENAI_COMPAT_PRESETS = {
     label: "DeepSeek",
     labelEn: "DeepSeek",
     baseUrl: "https://api.deepseek.com/v1",
-    model: "deepseek-flash",
+    model: "deepseek-chat",
     keyUrl: "https://platform.deepseek.com/api_keys",
     keyLabel: "Gerar chave (DeepSeek) ↗",
     keyLabelEn: "Get API key (DeepSeek) ↗",
@@ -8687,7 +8687,7 @@ const UI_I18N_MAP = [
   ["#openaiPresetSelect option[value='groq']", "text", "Groq: gpt-oss-120b (grátis · só chat e eventos)", "Groq: gpt-oss-120b (free · chats & events only)"],
   ["#openaiPresetSelect option[value='openrouter']", "text", "OpenRouter: Gemma 4 31B (grátis · ~50/dia)", "OpenRouter: Gemma 4 31B (free · ~50/day)"],
   ["#openaiPresetSelect option[value='openrouter_nemotron']", "text", "OpenRouter: Nemotron 3 Ultra (grátis · ~50/dia)", "OpenRouter: Nemotron 3 Ultra (free · ~50/day)"],
-  ["#openaiPresetSelect option[value='deepseek']", "text", "DeepSeek: deepseek-flash (pago por uso)", "DeepSeek: deepseek-flash (pay-as-you-go)"],
+  ["#openaiPresetSelect option[value='deepseek']", "text", "DeepSeek: deepseek-chat (pago por uso)", "DeepSeek: deepseek-chat (pay-as-you-go)"],
   ["#openaiPresetSelect option[value='mistral']", "text", "Mistral: mistral-small-latest", "Mistral: mistral-small-latest"],
   ["#openaiPresetSelect option[value='together']", "text", "Together: Llama 3.3 70B", "Together: Llama 3.3 70B"],
   ["#openaiPresetSelect option[value='custom']", "text", "Personalizado (qualquer API compatível com OpenAI)", "Custom (any OpenAI-compatible API)"],
@@ -8948,10 +8948,10 @@ function loadConfig() {
       }
       const normProv = ["groq", "openrouter", "openai"].includes(prov) ? "openai_compat" : prov;
       if (cfg.key) providerKeysCache[normProv] = cfg.key;
-      const presetFallback = prov === "openai" ? "custom" : ["groq", "openrouter"].includes(prov) ? prov : "deepseek";
+      const presetFallback = prov === "openai" ? "custom" : prov === "groq" ? "groq" : "openrouter";
       const savedPreset = OPENAI_COMPAT_PRESETS[cfg.openaiPreset] ? cfg.openaiPreset : presetFallback;
       const savedBase = cfg.customBaseUrl || OPENAI_COMPAT_PRESETS[savedPreset].baseUrl;
-      if (compatOrigin(savedBase) === "https://api.deepseek.com" && normProv === "openai_compat" && cfg.key &&
+      if (normProv === "openai_compat" && cfg.key &&
           providerKeysCache.gemini === cfg.key && cfg.backupGeminiKey !== cfg.key) {
         providerKeysCache.gemini = "";
       }

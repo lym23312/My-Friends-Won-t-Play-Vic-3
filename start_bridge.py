@@ -1,16 +1,13 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-import os
 from pathlib import Path
-import subprocess
+import webbrowser
 
 
 def main():
     address = ("127.0.0.1", 52934)
     site = Path(__file__).resolve().with_name("web")
     handler = partial(SimpleHTTPRequestHandler, directory=str(site))
-    app_data = Path(os.environ["LOCALAPPDATA"])
-    browsers = [app_data / name / "Application" / "chrome.exe" for name in ("BrowserOS", "BrowserClaw")]
     with ThreadingHTTPServer(address, handler) as server:
         url = f"http://{address[0]}:{address[1]}/"
         print(
@@ -20,11 +17,7 @@ def main():
             f"{url}",
             flush=True,
         )
-        browser = next((path for path in browsers if path.is_file()), None)
-        if browser:
-            subprocess.Popen([str(browser), url])
-        else:
-            os.startfile(url)
+        webbrowser.open(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
