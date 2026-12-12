@@ -1,0 +1,3 @@
+﻿l_english:
+ AI_BRIDGE_URL:0 "http://127.0.0.1:52934/"
+ AI_ALERT_BRIDGE_TT:0 "#header AI disconnected#!\n$TOOLTIP_DELIMITER$\nThe AI bridge is not responding. Open #gold http://127.0.0.1:52934/#! in Chrome or Edge and keep the tab open while you play. Without it, the powers do not talk, send events or act.\n\n#instruction Click to open the My Friends Won't Play Vic 3 settings (Reconnect button)#!"

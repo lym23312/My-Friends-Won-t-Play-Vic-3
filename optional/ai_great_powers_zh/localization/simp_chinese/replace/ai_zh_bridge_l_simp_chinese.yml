@@ -1,0 +1,8 @@
+﻿l_simp_chinese:
+ AI_BRIDGE_URL:0 "http://127.0.0.1:52934/"
+ AI_MENU_WELCOME_STEP1:0 "#bold 1.#! 双击配套工具中的「点我启动桥接页.cmd」，在浏览器中打开下方本地地址。游戏期间请保持启动窗口和网页开启。"
+ AI_MENU_OFFLINE_TEXT:0 "上次使用的文件夹和 API 密钥已保存。如果桥接启动窗口已经关闭，请重新运行「点我启动桥接页.cmd」。在浏览器中打开下方地址，按提示重新连接游戏文件夹，并#bold 保持标签页打开且未静音#!。"
+ AI_ALERT_BRIDGE_TT:0 "#header AI 已断开连接#!\n$TOOLTIP_DELIMITER$\n请在浏览器中打开 #gold $AI_BRIDGE_URL$#!，并在游戏期间保持标签页打开。\n\n#instruction 点击打开外交设置，选择「重新连接」。#!"
+ AI_UI_CONNECT_STEP1:0 "1. 双击配套工具中的「点我启动桥接页.cmd」，在浏览器中打开下方本地地址。"
+ AI_UI_BRIDGE_LOST_DESC:0 "桥接页面已超过一分钟没有响应。请检查启动窗口和浏览器标签页是否仍在运行，在浏览器中打开下方本地地址，按提示重新授权访问游戏文件夹，然后点击#bold 重新连接#!。"
+ AI_UI_NOT_DETECTED_DESC:0 "双击「点我启动桥接页.cmd」打开本地桥接页面，选择游戏文件夹并设置 API 密钥。也可以将下方地址复制到浏览器的地址栏。"

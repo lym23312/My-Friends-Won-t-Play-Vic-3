@@ -871,6 +871,58 @@ widget = {
 	}
 
 	widget = {
+		name = "ai_hb_watch"
+		size = { 1 1 }
+		visible = "[IsInGame]"
+		alwaystransparent = yes
+		state = {
+			name = "ai_hbw_tick"
+			trigger_when = "[And(GetVariableSystem.Exists('ai_hb_seq'), Not(EqualTo_string(GetVariableSystem.Get('ai_hb_seq'), GetVariableSystem.Get('ai_hbw_seen'))))]"
+			duration = 0.05
+			alpha = 1.0
+			on_start = "[GetVariableSystem.Set('ai_hbw_seen', GetVariableSystem.Get('ai_hb_seq'))]"
+			on_start = "[GetVariableSystem.Set('ai_hb_fresh', 'yes')]"
+			on_start = "[GetVariableSystem.Set('ai_beat_live', 'yes')]"
+			on_start = "[GetVariableSystem.Clear('ai_beat_miss1')]"
+			on_start = "[GetVariableSystem.Clear('ai_beat_stale')]"
+		}
+	}
+	widget = {
+		name = "ai_chat_session_watcher"
+		size = { 1 1 }
+		visible = "[And(IsInGame, GetPlayer.IsValid)]"
+		alwaystransparent = yes
+		state = {
+			name = "ai_chat_session_changed"
+			trigger_when = "[And(GetPlayer.IsValid, Not(EqualTo_string(GetVariableSystem.Get('ai_chat_session'), Concatenate3(Localize('AI_CURRENT_CAMP'), '_', GetPlayer.GetTagName))))]"
+			duration = 0.02
+			alpha = 1.0
+			on_start = "[GetVariableSystem.Set('ai_chat_session', Concatenate3(Localize('AI_CURRENT_CAMP'), '_', GetPlayer.GetTagName))]"
+			on_start = "[GetVariableSystem.Clear('ai_await')]"
+			on_start = "[GetVariableSystem.Clear('ai_echo_target')]"
+			on_start = "[GetVariableSystem.Clear('ai_send_failed')]"
+			on_start = "[GetVariableSystem.Clear('ai_enter_req')]"
+			on_start = "[GetVariableSystem.Clear('ai_qr_send')]"
+			on_start = "[GetVariableSystem.Clear('ai_qr_used')]"
+			on_start = "[GetVariableSystem.Clear('ai_qdm_pad')]"
+			on_start = "[GetVariableSystem.Clear('ai_qdm_pad2')]"
+			on_start = "[GetVariableSystem.Clear('ai_dm_read_live')]"
+			on_start = "[GetVariableSystem.Clear('ai_dm_read_l18')]"
+			on_start = "[GetVariableSystem.Clear('ai_dm_read_l19')]"
+			on_start = "[GetVariableSystem.Clear('ai_dm_read_l20')]"
+			on_start = "[GetVariableSystem.Clear('ai_chat_hist')]"
+			on_start = "[GetVariableSystem.Clear('ai_dm_sync_tried')]"
+			on_start = "[GetVariableSystem.Clear('ai_q_cmd')]"
+			on_start = "[GetVariableSystem.Clear('ai_q_prop')]"
+			on_start = "[GetVariableSystem.Clear('ai_cq')]"
+			on_start = "[GetVariableSystem.Clear('ai_pp')]"
+			on_start = "[GetVariableSystem.Clear('ai_pq')]"
+			on_start = "[GetVariableSystem.Clear('ai_lpq')]"
+			on_start = "[GetVariableSystem.Clear('ai_dm_stage')]"
+			on_start = "[GetVariableSystem.Clear('ai_dm_stage_tag')]"
+		}
+	}
+	widget = {
 		name = "ai_chat_save_watcher"
 		size = { 1 1 }
 		visible = "[And(IsInGame, GetPlayer.IsValid)]"
@@ -937,58 +989,6 @@ widget = {
 			on_start = "[GetVariableSystem.Clear('ai_ldm_loaded_seq')]"
 			on_start = "[GetVariableSystem.Clear('ai_qr_tag')]"
 			on_start = "[GetVariableSystem.Clear('ai_qr_seq')]"
-			on_start = "[GetVariableSystem.Clear('ai_dm_stage')]"
-			on_start = "[GetVariableSystem.Clear('ai_dm_stage_tag')]"
-		}
-	}
-	widget = {
-		name = "ai_hb_watch"
-		size = { 1 1 }
-		visible = "[IsInGame]"
-		alwaystransparent = yes
-		state = {
-			name = "ai_hbw_tick"
-			trigger_when = "[And(GetVariableSystem.Exists('ai_hb_seq'), Not(EqualTo_string(GetVariableSystem.Get('ai_hb_seq'), GetVariableSystem.Get('ai_hbw_seen'))))]"
-			duration = 0.05
-			alpha = 1.0
-			on_start = "[GetVariableSystem.Set('ai_hbw_seen', GetVariableSystem.Get('ai_hb_seq'))]"
-			on_start = "[GetVariableSystem.Set('ai_hb_fresh', 'yes')]"
-			on_start = "[GetVariableSystem.Set('ai_beat_live', 'yes')]"
-			on_start = "[GetVariableSystem.Clear('ai_beat_miss1')]"
-			on_start = "[GetVariableSystem.Clear('ai_beat_stale')]"
-		}
-	}
-	widget = {
-		name = "ai_chat_session_watcher"
-		size = { 1 1 }
-		visible = "[And(IsInGame, GetPlayer.IsValid)]"
-		alwaystransparent = yes
-		state = {
-			name = "ai_chat_session_changed"
-			trigger_when = "[And(GetPlayer.IsValid, Not(EqualTo_string(GetVariableSystem.Get('ai_chat_session'), Concatenate3(Localize('AI_CURRENT_CAMP'), '_', GetPlayer.GetTagName))))]"
-			duration = 0.02
-			alpha = 1.0
-			on_start = "[GetVariableSystem.Set('ai_chat_session', Concatenate3(Localize('AI_CURRENT_CAMP'), '_', GetPlayer.GetTagName))]"
-			on_start = "[GetVariableSystem.Clear('ai_await')]"
-			on_start = "[GetVariableSystem.Clear('ai_echo_target')]"
-			on_start = "[GetVariableSystem.Clear('ai_send_failed')]"
-			on_start = "[GetVariableSystem.Clear('ai_enter_req')]"
-			on_start = "[GetVariableSystem.Clear('ai_qr_send')]"
-			on_start = "[GetVariableSystem.Clear('ai_qr_used')]"
-			on_start = "[GetVariableSystem.Clear('ai_qdm_pad')]"
-			on_start = "[GetVariableSystem.Clear('ai_qdm_pad2')]"
-			on_start = "[GetVariableSystem.Clear('ai_dm_read_live')]"
-			on_start = "[GetVariableSystem.Clear('ai_dm_read_l18')]"
-			on_start = "[GetVariableSystem.Clear('ai_dm_read_l19')]"
-			on_start = "[GetVariableSystem.Clear('ai_dm_read_l20')]"
-			on_start = "[GetVariableSystem.Clear('ai_chat_hist')]"
-			on_start = "[GetVariableSystem.Clear('ai_dm_sync_tried')]"
-			on_start = "[GetVariableSystem.Clear('ai_q_cmd')]"
-			on_start = "[GetVariableSystem.Clear('ai_q_prop')]"
-			on_start = "[GetVariableSystem.Clear('ai_cq')]"
-			on_start = "[GetVariableSystem.Clear('ai_pp')]"
-			on_start = "[GetVariableSystem.Clear('ai_pq')]"
-			on_start = "[GetVariableSystem.Clear('ai_lpq')]"
 			on_start = "[GetVariableSystem.Clear('ai_dm_stage')]"
 			on_start = "[GetVariableSystem.Clear('ai_dm_stage_tag')]"
 		}
@@ -2205,19 +2205,6 @@ widget = {
 		}
 	}
 
-	widget = {
-		name = "ai_inbox_revision_watcher"
-		size = { 1 1 }
-		visible = "[And(IsInGame, GetPlayer.IsValid)]"
-		alwaystransparent = yes
-		state = {
-			name = "ai_inbox_revision_stale"
-			trigger_when = "[And3(GetVariableSystem.Exists('ai_inb_revision'), GetVariableSystem.Exists('ai_yml_stale'), Not(EqualTo_string(GetVariableSystem.Get('ai_live_save_tag'), GetPlayer.GetTagName)))]"
-			duration = 0.05
-			alpha = 1.0
-			on_start = "[GetVariableSystem.Clear('ai_inb_revision')]"
-		}
-	}
 	flowcontainer = {
 		name = "ai_gchat_dock"
 		visible = "[And5(IsInGame, Not(IsPauseMenuShown), GetMetaPlayer.GetPlayedOrObservedCountry.IsValid, And(Not(InformationPanelBar.IsAnyPanelOpen), Not(Or(GetVariableSystem.Exists('ai_chat_open'), GetVariableSystem.Exists('ai_ltyping')))), Or4(EqualTo_string(Localize('AI_BRIDGE_STATUS'), 'CONNECTED'), GetVariableSystem.Exists('ai_beat_live'), And(GetVariableSystem.Exists('ai_gchat_count'), Not(EqualTo_string(GetVariableSystem.Get('ai_gchat_count'), '0'))), Not(EqualTo_string(Select_CString(And(GetVariableSystem.Exists('ai_inb_count'), Not(And3(And3(Not(GetVariableSystem.Exists('ai_yml_stale')), Not(StringIsEmpty(Localize('AI_INBOX_COUNT'))), Not(EqualTo_string(Localize('AI_INBOX_COUNT'), 'AI_INBOX_COUNT'))), And(Not(StringIsEmpty(Localize('AI_INBOX_REVISION'))), Not(EqualTo_string(Localize('AI_INBOX_REVISION'), 'AI_INBOX_REVISION'))), Or(StringIsEmpty(GetVariableSystem.Get('ai_inb_revision')), EqualTo_string(Localize(Concatenate('AI_INBOX_COVERS_', GetVariableSystem.Get('ai_inb_revision'))), Localize('AI_INBOX_REVISION')))))), GetVariableSystem.Get('ai_inb_count'), Select_CString(And3(Not(GetVariableSystem.Exists('ai_yml_stale')), Not(StringIsEmpty(Localize('AI_INBOX_COUNT'))), Not(EqualTo_string(Localize('AI_INBOX_COUNT'), 'AI_INBOX_COUNT'))), Localize('AI_INBOX_COUNT'), '0')), '0'))))]"

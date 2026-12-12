@@ -1,0 +1,15 @@
+{
+  "name": "AI 列强外交 × Victorian Century 兼容补丁",
+  "id": "ai_great_powers_vc_compat",
+  "version": "1.0.1",
+  "game_id": "victoria3",
+  "supported_game_version": "1.15.*",
+  "short_description": "让 AI 列强外交读取 Victorian Century 的历史日志，并按各国实际条件执行专属法律。加载于 Victorian Century 和 My Friends Won't Play Vic 3 之后。",
+  "tags": [
+    "Fixes"
+  ],
+  "relationships": [],
+  "game_custom_data": {
+    "multiplayer_synchronized": true
+  }
+}

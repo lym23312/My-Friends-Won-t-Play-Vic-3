@@ -12,6 +12,9 @@
 <script src="assets/assets_manifest.js"></script>
 <script src="assets/voices/manifest.js"></script>
 <script src="i18n_11.js"></script>
+<script src="vc-journal-titles.js"></script>
+<script src="victorian-century.js"></script>
+<script src="game-labels-zh.js"></script>
 <style>
   :root {
     --ink: #0b1214;
@@ -3037,10 +3040,10 @@
     <div id="openaiCompatWrap" class="compat-box" style="display:none">
       <label class="field-label"><span id="lblOpenAiPreset">Provedor</span>
         <select id="openaiPresetSelect" onchange="applyOpenAiPreset(this.value)">
-          <option value="openrouter" selected>OpenRouter: Gemma 4 31B (grátis · ~50/dia)</option>
+          <option value="openrouter">OpenRouter: Gemma 4 31B (grátis · ~50/dia)</option>
           <option value="openrouter_nemotron">OpenRouter: Nemotron 3 Ultra (grátis · ~50/dia)</option>
           <option value="groq">Groq: gpt-oss-120b (grátis · só chat e eventos)</option>
-          <option value="deepseek">DeepSeek: deepseek-chat (pago por uso)</option>
+          <option value="deepseek" selected>DeepSeek: deepseek-flash (pago por uso)</option>
           <option value="mistral">Mistral: mistral-small-latest</option>
           <option value="together">Together: Llama 3.3 70B</option>
           <option value="custom">Personalizado (qualquer API compatível com OpenAI)</option>
@@ -3048,10 +3051,10 @@
       </label>
       <div id="openaiPresetHint" class="preset-hint"></div>
       <label class="field-label"><span id="lblOpenAiUrl">URL base da API</span>
-        <input type="url" id="customBaseUrlInput" placeholder="https://api.groq.com/openai/v1" autocomplete="off" />
+        <input type="url" id="customBaseUrlInput" placeholder="https://api.deepseek.com/v1" oninput="updateCompatKeyOrigin(this.value)" autocomplete="off" />
       </label>
       <label class="field-label"><span id="lblOpenAiModel">Nome do modelo</span>
-        <input type="text" id="customModelInput" placeholder="openai/gpt-oss-120b" autocomplete="off" />
+        <input type="text" id="customModelInput" placeholder="deepseek-flash" autocomplete="off" />
       </label>
       <label class="field-label" id="compatSecondaryKeyWrap" style="display:none">
         <div class="field-top">
@@ -3980,6 +3983,11 @@ const TREATY_DESC_EN = {
 };
 function treatyDescLoc(k) {
   const key = String(k || "").trim();
+  if (isGameZh()) {
+    if (bridgeTreatyDescriptionsZh[key]) return bridgeTreatyDescriptionsZh[key];
+    const good = AGENT_TREATIES[key]?.goods;
+    if (good) return `授予方定期向接受方供应${goodsLoc(good)}。`;
+  }
   if (isGameEn()) {
     if (TREATY_DESC_EN[key]) return TREATY_DESC_EN[key];
     const tObj = typeof AGENT_TREATIES === "object" && AGENT_TREATIES && AGENT_TREATIES[key];
@@ -4162,7 +4170,7 @@ function formatTreatyLabel(articleRaw) {
       const g = body.slice(0, sep), t = body.slice(sep + 2);
       const gl = treatyLabelLoc(g);
       const tl = treatyLabelLoc(t);
-      return en ? `Exchange: ${gl} ↔ ${tl}` : `Troca: ${gl} ↔ ${tl}`;
+      return isGameZh() ? `交换：${gl} ↔ ${tl}` : en ? `Exchange: ${gl} ↔ ${tl}` : `Troca: ${gl} ↔ ${tl}`;
     }
   }
   return treatyLabelLoc(s);
@@ -6099,7 +6107,7 @@ const OPENAI_COMPAT_PRESETS = {
     label: "DeepSeek",
     labelEn: "DeepSeek",
     baseUrl: "https://api.deepseek.com/v1",
-    model: "deepseek-chat",
+    model: "deepseek-flash",
     keyUrl: "https://platform.deepseek.com/api_keys",
     keyLabel: "Gerar chave (DeepSeek) ↗",
     keyLabelEn: "Get API key (DeepSeek) ↗",
@@ -6181,6 +6189,7 @@ const PROVIDER_SPECS = {
 let providerKeysCache = { inception: "", openai_compat: "", gemini: "" };
 
 let currentProvider = "gemini";
+let compatKeyOrigin = null;
 let currentStep = 1;
 let vic3DirHandle = null;
 const BRIDGE_VERSION = "2026.11.27.6";
@@ -7647,6 +7656,20 @@ function isGroqUrl(url) {
   return /api\.groq\.com/i.test(String(url || ""));
 }
 
+function compatOrigin(baseUrl) {
+  try { return new URL(normalizeOpenAiEndpoint(baseUrl)).origin; } catch { return ""; }
+}
+
+function updateCompatKeyOrigin(baseUrl) {
+  const origin = compatOrigin(baseUrl);
+  if (compatKeyOrigin !== null && origin !== compatKeyOrigin) {
+    providerKeysCache.openai_compat = "";
+    document.getElementById("compatKeyInput").value = "";
+    if (currentProvider === "openai_compat") document.getElementById("apiKeyInput").value = "";
+  }
+  compatKeyOrigin = origin;
+}
+
 function applyOpenAiPreset(presetId, opts = {}) {
   const pid = OPENAI_COMPAT_PRESETS[presetId] ? presetId : "groq";
   const p = OPENAI_COMPAT_PRESETS[pid];
@@ -7655,9 +7678,14 @@ function applyOpenAiPreset(presetId, opts = {}) {
   if (sel) sel.value = pid;
   const urlEl = document.getElementById("customBaseUrlInput");
   const modEl = document.getElementById("customModelInput");
-  if (pid !== "custom" || !opts.keepExisting) {
-    if (urlEl && (p.baseUrl || !opts.keepExisting)) urlEl.value = p.baseUrl;
-    if (modEl && (p.model || !opts.keepExisting)) modEl.value = p.model;
+  if (urlEl) {
+    if (!opts.keepExisting || !urlEl.value.trim()) urlEl.value = p.baseUrl;
+    urlEl.placeholder = p.baseUrl;
+    updateCompatKeyOrigin(urlEl.value);
+  }
+  if (modEl) {
+    if (!opts.keepExisting || !modEl.value.trim()) modEl.value = p.model;
+    modEl.placeholder = p.model;
   }
   const hintEl = document.getElementById("openaiPresetHint");
   const hintZh = {
@@ -7716,7 +7744,7 @@ function onRouteChange() {
   renderMercurySunsetNotice();
 }
 
-function selectProvider(prov, preferredModel = null) {
+function selectProvider(prov, preferredModel = null, { restoring = false } = {}) {
   // Migra provedores legados (groq/openrouter/openai) para openai_compat sem quebrar configs salvas
   let legacyPreset = null;
   if (prov === "groq" || prov === "openrouter" || prov === "openai") {
@@ -7726,9 +7754,12 @@ function selectProvider(prov, preferredModel = null) {
   if (!PROVIDER_SPECS[prov]) prov = "gemini";
   // Salva a chave digitada do provedor anterior em memória antes de trocar o campo
   const keyEl = document.getElementById("apiKeyInput");
-  if (keyEl && currentProvider && PROVIDER_SPECS[currentProvider]) {
-    const curVal = keyEl.value.trim();
-    if (curVal) providerKeysCache[currentProvider] = curVal;
+  const providerChanged = currentProvider !== prov;
+  const compatKey = document.getElementById("compatKeyInput");
+  if (keyEl && !restoring && providerChanged) {
+    providerKeysCache[currentProvider] = keyEl.value.trim();
+    if (currentProvider === "openai_compat") compatKey.value = providerKeysCache.openai_compat;
+    else providerKeysCache.openai_compat = compatKey.value.trim();
   }
   currentProvider = prov;
   document.querySelectorAll(".prov-card").forEach(el => {
@@ -7754,8 +7785,8 @@ function selectProvider(prov, preferredModel = null) {
   const modWrap = document.getElementById("modelSelectWrap");
   if (modWrap) modWrap.style.display = (prov === "openai_compat") ? "none" : "flex";
 
-  if (keyEl && providerKeysCache[prov] && keyEl.value.trim() !== providerKeysCache[prov]) {
-    keyEl.value = providerKeysCache[prov];
+  if (keyEl && (restoring || providerChanged)) {
+    keyEl.value = providerKeysCache[prov] || "";
   }
   const sel = document.getElementById("modelSelect");
   if (sel) {
@@ -7775,7 +7806,7 @@ function selectProvider(prov, preferredModel = null) {
     const urlEl = document.getElementById("customBaseUrlInput");
     const modEl = document.getElementById("customModelInput");
     if (legacyPreset || (urlEl && !urlEl.value.trim())) {
-      applyOpenAiPreset(curPreset, { keepExisting: !legacyPreset, keepRouting: !!preferredModel });
+      applyOpenAiPreset(curPreset, { keepExisting: !legacyPreset, keepRouting: restoring || !!preferredModel });
       if (preferredModel && modEl) modEl.value = preferredModel;
     } else {
       applyOpenAiPreset(curPreset, { keepExisting: true, keepRouting: true });
@@ -8578,13 +8609,13 @@ function renderBrowserSupportNotice(forceSteam = false) {
   const isOpera = isOperaBrowser();
   const isBrave = isBraveBrowser();
   if (getUiLangCode() === "zh") {
-    const copyAddress = `<div style="margin-top:9px"><button type="button" class="btn" style="padding:6px 12px;font-size:13px" onclick="navigator.clipboard?.writeText('https://myfriendswontplayvic3.pages.dev').then(() => this.textContent='已复制').catch(() => {})">复制网页地址</button></div>`;
+    const copyAddress = `<div style="margin-top:9px"><button type="button" class="btn" style="padding:6px 12px;font-size:13px" onclick="navigator.clipboard?.writeText(location.href).then(() => this.textContent='已复制').catch(() => {})">复制当前网页地址</button></div>`;
     if (isSteam) {
-      el.innerHTML = "<strong>Steam 内置浏览器无法访问本地文件夹。</strong><br>请在 Steam 之外的 Google Chrome 或 Microsoft Edge 中打开 <code>https://myfriendswontplayvic3.pages.dev</code>。" + copyAddress;
+      el.innerHTML = "<strong>Steam 内置浏览器无法访问本地文件夹。</strong><br>请复制当前地址，在 Steam 之外用浏览器打开。" + copyAddress;
     } else if (isOpera) {
-      el.innerHTML = "<strong>Opera 或 Opera GX 可能阻止写入本地文件夹。</strong><br>如果无法授权，请在 Google Chrome 或 Microsoft Edge 中打开 <code>https://myfriendswontplayvic3.pages.dev</code>。" + copyAddress;
+      el.innerHTML = "<strong>Opera 或 Opera GX 可能阻止写入本地文件夹。</strong><br>如果一直无法授权，请用支持本地文件夹读写的浏览器打开当前地址。" + copyAddress;
     } else if (isBrave) {
-      el.innerHTML = '<strong>Brave 阻止了本地文件夹访问。</strong><br>请打开 <code>brave://flags/#file-system-access-api</code> 启用该选项并重新启动 Brave，或换用支持本地文件夹读写的浏览器。' + copyAddress.replace("https://myfriendswontplayvic3.pages.dev", "brave://flags/#file-system-access-api").replace("复制网页地址", "复制 Brave 设置地址");
+      el.innerHTML = '<strong>Brave 阻止了本地文件夹访问。</strong><br>请打开 <code>brave://flags/#file-system-access-api</code> 启用该选项并重新启动 Brave，或换用支持本地文件夹读写的浏览器。';
     } else {
       el.innerHTML = "<strong>当前浏览器不支持直接访问本地文件夹。</strong><br>请用支持本地文件夹读写的浏览器打开此页。";
     }
@@ -8658,7 +8689,7 @@ const UI_I18N_MAP = [
   ["#openaiPresetSelect option[value='groq']", "text", "Groq: gpt-oss-120b (grátis · só chat e eventos)", "Groq: gpt-oss-120b (free · chats & events only)"],
   ["#openaiPresetSelect option[value='openrouter']", "text", "OpenRouter: Gemma 4 31B (grátis · ~50/dia)", "OpenRouter: Gemma 4 31B (free · ~50/day)"],
   ["#openaiPresetSelect option[value='openrouter_nemotron']", "text", "OpenRouter: Nemotron 3 Ultra (grátis · ~50/dia)", "OpenRouter: Nemotron 3 Ultra (free · ~50/day)"],
-  ["#openaiPresetSelect option[value='deepseek']", "text", "DeepSeek: deepseek-chat (pago por uso)", "DeepSeek: deepseek-chat (pay-as-you-go)"],
+  ["#openaiPresetSelect option[value='deepseek']", "text", "DeepSeek: deepseek-flash (pago por uso)", "DeepSeek: deepseek-flash (pay-as-you-go)"],
   ["#openaiPresetSelect option[value='mistral']", "text", "Mistral: mistral-small-latest", "Mistral: mistral-small-latest"],
   ["#openaiPresetSelect option[value='together']", "text", "Together: Llama 3.3 70B", "Together: Llama 3.3 70B"],
   ["#openaiPresetSelect option[value='custom']", "text", "Personalizado (qualquer API compatível com OpenAI)", "Custom (any OpenAI-compatible API)"],
@@ -8919,6 +8950,13 @@ function loadConfig() {
       }
       const normProv = ["groq", "openrouter", "openai"].includes(prov) ? "openai_compat" : prov;
       if (cfg.key) providerKeysCache[normProv] = cfg.key;
+      const presetFallback = prov === "openai" ? "custom" : ["groq", "openrouter"].includes(prov) ? prov : "deepseek";
+      const savedPreset = OPENAI_COMPAT_PRESETS[cfg.openaiPreset] ? cfg.openaiPreset : presetFallback;
+      const savedBase = cfg.customBaseUrl || OPENAI_COMPAT_PRESETS[savedPreset].baseUrl;
+      if (compatOrigin(savedBase) === "https://api.deepseek.com" && normProv === "openai_compat" && cfg.key &&
+          providerKeysCache.gemini === cfg.key && cfg.backupGeminiKey !== cfg.key) {
+        providerKeysCache.gemini = "";
+      }
       if (cfg.backupGeminiKey && !providerKeysCache.gemini) providerKeysCache.gemini = cfg.backupGeminiKey;
       // [FRENTE:gemini_hibrido] Migração única da chave principal antiga (Inception/Mercury) para Google Gemini Híbrido
       let migratedToGemini = false;
@@ -8929,19 +8967,17 @@ function loadConfig() {
         migratedToGemini = true;
       }
       if (!cfg.hybridMigrated && prov === "gemini" && (!model || model === "gemini-3.8-live" || model === "gemini-3.5-flash-lite" || model === "gemini-3.1-flash-lite")) model = "gemini-hybrid";
-      const activeProvNorm = ["groq", "openrouter", "openai"].includes(prov) ? "openai_compat" : prov;
-      const activeKey = providerKeysCache[activeProvNorm] || (migratedToGemini ? "" : (cfg.key || ""));
-      if (activeKey) document.getElementById("apiKeyInput").value = activeKey;
       const bkEl = document.getElementById("backupGeminiKeyInput");
-      if (bkEl && cfg.backupGeminiKey) bkEl.value = cfg.backupGeminiKey;
+      if (bkEl) bkEl.value = cfg.backupGeminiKey || "";
       const ckEl = document.getElementById("compatKeyInput");
-      if (ckEl && (cfg.compatKey || providerKeysCache.openai_compat)) ckEl.value = cfg.compatKey || providerKeysCache.openai_compat;
+      if (ckEl) ckEl.value = (normProv === "openai_compat" ? cfg.key : cfg.compatKey) || providerKeysCache.openai_compat || "";
       const prEl = document.getElementById("openaiPresetSelect");
-      if (prEl && cfg.openaiPreset && OPENAI_COMPAT_PRESETS[cfg.openaiPreset]) prEl.value = cfg.openaiPreset;
+      if (prEl) prEl.value = savedPreset;
       const urlEl = document.getElementById("customBaseUrlInput");
-      if (urlEl && cfg.customBaseUrl) urlEl.value = cfg.customBaseUrl;
+      if (urlEl) urlEl.value = savedBase;
       const cmEl = document.getElementById("customModelInput");
-      if (cmEl && cfg.customModel) cmEl.value = cfg.customModel;
+      if (cmEl) cmEl.value = cfg.customModel || (normProv === "openai_compat" ? model : "") || "";
+      compatKeyOrigin = compatOrigin(savedBase);
       const rbEl = document.getElementById("routeBulkSelect");
       if (rbEl && cfg.routeBulk) rbEl.value = (migratedToGemini && cfg.routeBulk === "inception") ? "primary" : cfg.routeBulk;
       const rdEl = document.getElementById("routeDmSelect");
@@ -8959,7 +8995,7 @@ function loadConfig() {
       try { lsSet(PORTRAIT_ANIM_PREF_KEY, (paEl && paEl.value) || "expressive"); } catch {}
       if (cfg.matchPrompt) document.getElementById("matchPromptInput").value = cfg.matchPrompt;
       if (migratedToGemini) {
-        selectProvider(prov, model);
+        selectProvider(prov, model, { restoring: true });
         try { saveConfigLocal(); } catch {}
         renderMercurySunsetNotice();
         return;
@@ -8972,7 +9008,7 @@ function loadConfig() {
       if (paEl) paEl.value = (savedPa === "formal" || savedPa === "minimal") ? savedPa : "expressive";
     }
   } catch {}
-  selectProvider(prov, model);
+  selectProvider(prov, model, { restoring: true });
   renderMercurySunsetNotice();
 }
 
@@ -8989,11 +9025,9 @@ function saveConfigLocal() {
   const rdEl = document.getElementById("routeDmSelect");
   const prevKey = currentProvider && PROVIDER_SPECS[currentProvider] ? (providerKeysCache[currentProvider] || "") : "";
   if (currentProvider && PROVIDER_SPECS[currentProvider]) providerKeysCache[currentProvider] = keyVal;
-  if (ckEl && ckEl.value.trim()) providerKeysCache.openai_compat = ckEl.value.trim();
-  if (bkEl) {
-    const bkVal = bkEl.value.trim();
-    if (bkVal) providerKeysCache.gemini = bkVal;
-    else if (currentProvider !== "gemini") providerKeysCache.gemini = "";
+  if (ckEl) {
+    if (currentProvider === "openai_compat") ckEl.value = keyVal;
+    else providerKeysCache.openai_compat = ckEl.value.trim();
   }
   // Ao trocar a API Key, limpa cooldowns/banner da chave anterior imediatamente
   if (keyVal && keyVal !== prevKey) {
@@ -10354,7 +10388,7 @@ function formatFolderPickerError(e, isEn) {
   if (getUiLangCode() === "zh") {
     if (name === "SecurityError") {
       if (/user\s+activation/i.test(rawMsg)) return "文件夹授权请求已过期。请重新选择游戏的用户文件夹，再点击「编辑文件」。";
-      if (/cross[\s-]*origin|sub\s*frames?|iframe/i.test(rawMsg)) return "嵌入页面无法访问本地文件夹。请直接在 Google Chrome 或 Microsoft Edge 的独立标签页打开 https://myfriendswontplayvic3.pages.dev。";
+      if (/cross[\s-]*origin|sub\s*frames?|iframe/i.test(rawMsg)) return "嵌入页面无法访问本地文件夹。请在独立标签页打开桥接页。";
       return "浏览器限制直接选择根目录或系统文件夹。请先进入 Paradox Interactive › Victoria 3，再选择该文件夹。"
         + (isLinux ? " Linux 上的用户目录通常位于 ~/.local/share/Paradox Interactive/Victoria 3。" : "");
     }
@@ -10465,7 +10499,7 @@ async function connectFolder() {
         if (bn) bn.style.display = "block";
         if (errEl) {
           errEl.style.display = "block";
-          errEl.textContent = getUiLangCode() === "zh" ? "Steam 内置浏览器阻止了文件夹选择。请在 Steam 之外的 Google Chrome 或 Microsoft Edge 中打开 https://myfriendswontplayvic3.pages.dev。" : isEn
+          errEl.textContent = getUiLangCode() === "zh" ? "Steam 内置浏览器阻止了文件夹选择。请在 Steam 之外打开当前桥接地址。" : isEn
             ? "Steam's built-in browser blocked the folder picker. Open https://myfriendswontplayvic3.pages.dev in Google Chrome or Microsoft Edge."
             : "O navegador interno da Steam bloqueou o seletor de pastas. Abra https://myfriendswontplayvic3.pages.dev no Google Chrome ou Microsoft Edge.";
         }
@@ -10475,7 +10509,7 @@ async function connectFolder() {
         if (bn) bn.style.display = "block";
         if (errEl) {
           errEl.style.display = "block";
-          errEl.textContent = getUiLangCode() === "zh" ? "浏览器关闭了文件夹授权窗口。请在 Google Chrome 或 Microsoft Edge 中打开 https://myfriendswontplayvic3.pages.dev。" : isEn
+          errEl.textContent = getUiLangCode() === "zh" ? "浏览器关闭了文件夹授权窗口。请在支持本地文件夹读写的浏览器中重新打开桥接页。" : isEn
             ? "Your browser closed the folder permission silently. Open https://myfriendswontplayvic3.pages.dev in Google Chrome or Microsoft Edge."
             : "Seu navegador encerrou a permissão de pasta silenciosamente. Abra https://myfriendswontplayvic3.pages.dev no Google Chrome ou Microsoft Edge.";
         }
@@ -14935,10 +14969,9 @@ function writeLiveDmGui(payload) {
         const seq = escLiveGuiStr(cur.seq || `dm_${Date.now()}`, 40);
         if (cur.epoch !== councilSessionEpoch) continue;
         const player = escLiveGuiStr(gameState?.tag || councilState?.playerTag || "", 8);
-        const campaign = String(gameState?.campaign || "").replace(/[^\d., \u00a0\u202f]/g, "");
-        const numericCampaign = campaign.replace(/\D/g, "");
-        const wrongSave = Number(numericCampaign)
-          ? `Or(Not(EqualTo_string(GetPlayer.GetTagName, '${player}')), Not(EqualTo_int32(FixedPointToInt(GetGlobalVariable('ai_campaign_id').GetValue), '(int32)${numericCampaign}')))`
+        const campaign = escLiveGuiStr(snapshotCampaignLabel(gameState), 20);
+        const wrongSave = campaign
+          ? `Or(Not(EqualTo_string(GetPlayer.GetTagName, '${player}')), Not(EqualTo_int32(FixedPointToInt(GetGlobalVariable('ai_campaign_id').GetValue), '(int32)${campaignId(gameState)}')))`
           : `Not(EqualTo_string(GetPlayer.GetTagName, '${player}'))`;
         const matchesRequest = cur.awaitSeq
           ? `And(EqualTo_string(GetVariableSystem.Get('ai_echo_target'), '${tag}'), EqualTo_string(GetVariableSystem.Get('ai_await_seq'), '${cur.awaitSeq}'))`
@@ -16567,7 +16600,6 @@ function handleNativeLobbyLog(line, initialScan) {
   if (!historical && !initialScan && (isPrivate || /^(?:TODOS|DECRETO|GRP:[^|\r\n]+|AUD:[^|\r\n]*)$/i.test(target))) {
     lastDebugLogActivity = Date.now();
     const text = lines.join("\n");
-    if (inspectingSaveKey) exitSaveInspection(true);
     onInGameRequest(`LOBBY|${target}|native`, text, awaitSeq);
   }
   return true;
@@ -16647,7 +16679,7 @@ async function readDebugLogBatch(initialScan) {
     if (tail?.gap) {
       nativeLobbyRecord = null;
       parsingSnapshot = null;
-      diploParsing = worldParsing = playerActParsing = playerWarAidParsing = null;
+      diploParsing = treatyParsing = worldParsing = playerActParsing = playerWarAidParsing = null;
     }
     const historyFirst = !tail?.gap && debugLogHistoricalLine;
     debugLogPartial = bytes.slice(completeBytes);
@@ -16661,28 +16693,32 @@ async function readDebugLogBatch(initialScan) {
     updateReadyBadge();
 
     let gpCacheDirty = false;          // [FRENTE:sem_pausa] salva gpCache 1x ao fim do chunk (evita ~150x LZW sincrono por retrato)
+    let completedSnapInChunk = null;   // [FRENTE:sem_pausa] consolida multiplos retratos no mesmo chunk em 1 unica entrega
     let completedSnapHistorical = false;
     let campaignChanged = false;
-    // Ignore earlier campaigns in the log tail when reconnecting. Keep a partial snapshot after the latest complete one.
-    let historyHeader;
-    let completedSnapInChunk = null;   // [FRENTE:sem_pausa] consolida multiplos retratos no mesmo chunk em 1 unica entrega
     const lines = chunkText ? chunkText.split(/\r?\n/) : [];
     if (chunkText.endsWith("\n")) lines.pop(); // The final split item is not a log line.
-    let historicalLine = historyFirst;
     const scanningHistory = initialScan;
-    for (const line of lines) {
-      const initialScan = scanningHistory || historicalLine;
-      historicalLine = false;
+    const lastEnd = initialScan ? lines.findLastIndex(l => l.includes("AI_SNAPSHOT_END|")) : -1;
+    const historyStart = lastEnd >= 0 ? lines.findLastIndex((l, i) => i < lastEnd && l.includes("AI_SNAPSHOT_START|")) : -1;
+    for (const [lineIndex, line] of lines.entries()) {
+      const initialScan = scanningHistory || (historyFirst && lineIndex === 0);
+      if (!initialScan && inspectingSaveKey && /AI_[A-Z0-9_]+\||Unknown formatting tag 'aiw/.test(line)) exitSaveInspection(true);
       if (debugLogClosed && (line.includes("AI_SNAPSHOT_START|") || line.includes("AI_REQ|MENU_PING|"))) {
         debugLogClosed = false;
         lastGameLiveTs = Date.now();
       }
       if (debugLogClosed || handleNativeLobbyLog(line, initialScan)) continue;
-      if (line.includes("Quit from inside game") || line.includes("Transition Game->Empty")) {
-        debugLogClosed = true;
-        lastGameLiveTs = 0;
-        updateReadyBadge();
+      if (lineIndex < historyStart) continue;
+      if (line.includes("AI_REQ|MENU_PING|")) {
+        completedSnapInChunk = null;
+        leaveCampaign();
       }
+      if (line.includes("AI_WEEK_PULSE|")) {
+        const hint = parseKvPipe(line.split("AI_WEEK_PULSE|")[1]);
+        if (hint.tag && campaignId(hint)) lastCampaignHint = hint;
+      }
+      const countryCache = parsingSnapshot?._countryCache || gpCache;
       if (!initialScan) {
         if (
           line.includes("Starting checksum calculation") ||
@@ -16694,25 +16730,6 @@ async function readDebugLogBatch(initialScan) {
           markChecksumWindow(2200, 6500, { clampUrgent: true });
         }
       }
-      if (!initialScan && inspectingSaveKey && /AI_[A-Z0-9_]+\||Unknown formatting tag 'aiw/.test(line)) exitSaveInspection(true);
-      if (initialScan && historyHeader !== null) {
-        if (historyHeader === undefined) {
-          const lastEnd = lines.findLastIndex(l => l.includes("AI_SNAPSHOT_END|"));
-          const start = lastEnd < 0 ? -1 : lines.findLastIndex((l, i) => i < lastEnd && l.includes("AI_SNAPSHOT_START|"));
-          historyHeader = start < 0 ? null : lines[start];
-        }
-        if (historyHeader && line !== historyHeader) continue;
-        historyHeader = null;
-      }
-      if (line.includes("AI_REQ|MENU_PING|")) {
-        completedSnapInChunk = null;
-        leaveCampaign();
-      }
-      if (line.includes("AI_WEEK_PULSE|")) {
-        const hint = parseKvPipe(line.split("AI_WEEK_PULSE|")[1]);
-        if (hint.tag && campaignId(hint)) lastCampaignHint = hint;
-      }
-      const countryCache = parsingSnapshot?._countryCache || gpCache;
       if (line.includes("AI_SNAPSHOT_START|")) {
         menuLiveStubCleared = false;
         const kv = parseKvPipe(line.split("AI_SNAPSHOT_START|")[1]);
@@ -16731,6 +16748,8 @@ async function readDebugLogBatch(initialScan) {
         parsingSnapshot._countryCache = same ? gpCache : {};
         parsingSnapshot._initialScan = initialScan;
         // [FRENTE:bloc] fim
+      } else if (parsingSnapshot && line.includes("AI_VC_")) {
+        readVcSnapshot(line, parsingSnapshot);
       } else if (parsingSnapshot && line.includes("AI_SNAPSHOT_ENACT|")) {
         parsingSnapshot.enactingLaw = parseKvPipe(line.split("AI_SNAPSHOT_ENACT|")[1]);
       } else if (parsingSnapshot && line.includes("AI_SNAPSHOT_EMBARGO|")) {
@@ -17655,6 +17674,7 @@ async function readDebugLogBatch(initialScan) {
         const hadCampaign = !!councilKey;
         leaveCampaign();
         if (hadCampaign) clearLiveSessionFiles("game_exit");
+        debugLogClosed = true;
         lastGameLiveTs = 0;
         updateReadyBadge();
         // Jogo encerrou de vez: limpa travas da partida anterior para o proximo boot no menu principal
@@ -17664,7 +17684,7 @@ async function readDebugLogBatch(initialScan) {
         filewatcherDetected = false;
         debugModeDetected = false;
       } else if (!initialScan && line.includes("AI_APPLIED_OK|")) {
-        setActivity({ prefix: isUiEn() ? "Effects applied in " : "Efeitos aplicados em ", highlight: gameState.name || (isUiEn() ? "your campaign" : "sua campanha"), suffix: "." }, false);
+        setActivity({ prefix: getUiLangCode() === "zh" ? "效果已在以下战役生效：" : isUiEn() ? "Effects applied in " : "Efeitos aplicados em ", highlight: gameState.name || (getUiLangCode() === "zh" ? "你的战役" : isUiEn() ? "your campaign" : "sua campanha"), suffix: "." }, false);
       } else if (line.includes("switchlanguage ")) {   // [FRENTE:chat_idioma] idioma real carregado pelo motor do jogo
         const mSw = line.match(/switchlanguage\s+(l_[a-z_]+)/i);
         if (mSw) {
@@ -18673,13 +18693,14 @@ function compileEffectsToCommand(effects, popupEventId = 1) {
       const near = DECREE_EVENTS.money.reduce((b, x) => Math.abs(x[0] - amt) < Math.abs(b[0] - amt) ? x : b);
       amt = near[0];
       cmds.push(`event ai_money.${near[1]}`);
-      badges.push(`${amt >= 0 ? "+" : ""}£${amt.toLocaleString("pt-BR")} Tesouro`);
+      badges.push(isGameZh() ? `国库 ${amt >= 0 ? "+" : "−"}£${Math.abs(amt).toLocaleString("zh-CN")}` : `${amt >= 0 ? "+" : ""}£${amt.toLocaleString("pt-BR")} Tesouro`);
     }
     if (Array.isArray(effects.laws_to_activate)) {
       for (const law of effects.laws_to_activate.slice(0, 3)) {
-        if (VALID_LAWS.has(law) && LAW_EVENT_INDEX[law]) {
-          cmds.push(`event ai_law.${LAW_EVENT_INDEX[law]}`);   // evento (activate_law); "change_law" do console nao e seguro
-          badges.push(`Lei: ${law.replace("law_", "")}`);
+        const lawEvent = diplomacyLawEvent(law, gameState.tag);
+        if (lawEvent) {
+          cmds.push(lawEvent);   // evento (activate_law); "change_law" do console nao e seguro
+          badges.push(isGameZh() ? `法律：${bridgeGameLabelZh("law", law)}` : `Lei: ${law.replace("law_", "")}`);
         }
       }
     }
@@ -18692,13 +18713,13 @@ function compileEffectsToCommand(effects, popupEventId = 1) {
           const ap = raw === 0 ? 0 : Math.sign(raw) * Math.max(5, Math.round(Math.abs(raw) / 5) * 5);
           const evn = DECREE_EVENTS.approval[`${igc.ig}|${ap}`];
           if (evn) cmds.push(`event ai_apv.${evn}`);   // modificador de 36 meses; "add_approval" do console nao e seguro
-          badges.push(`${labelPt("ig", igc.ig)}: ${ap > 0 ? "+" : ""}${ap} aprov.`);
+          badges.push(isGameZh() ? `${bridgeGameLabelZh("ig", igc.ig)}支持度 ${ap > 0 ? "+" : ""}${ap}` : `${labelPt("ig", igc.ig)}: ${ap > 0 ? "+" : ""}${ap} aprov.`);
         }
         // "add_clout" pelo console usa o sorteio do jogo e derrubou o jogo (18/11): influencia nao e mais alterada direto
         if (typeof igc.clout === "number" && igc.clout !== 0 && !(typeof igc.approval === "number" && igc.approval !== 0)) {
           const ap = Math.max(-10, Math.min(10, Math.round(igc.clout / 4)));
           const evn = DECREE_EVENTS.approval[`${igc.ig}|${Math.sign(ap) * 5}`];
-          if (ap && evn) { cmds.push(`event ai_apv.${evn}`); badges.push(`${labelPt("ig", igc.ig)}: ${ap > 0 ? "+" : ""}${ap} aprov.`); }
+          if (ap && evn) { cmds.push(`event ai_apv.${evn}`); badges.push(isGameZh() ? `${bridgeGameLabelZh("ig", igc.ig)}支持度 ${ap > 0 ? "+" : ""}${ap}` : `${labelPt("ig", igc.ig)}: ${ap > 0 ? "+" : ""}${ap} aprov.`); }
         }
       }
     }
@@ -18710,7 +18731,7 @@ function compileEffectsToCommand(effects, popupEventId = 1) {
         if (tag.length === 3 && tag !== String(gameState.tag || "").toUpperCase() && delta !== 0 && me && PLAN_TAG_INDEX[tag]) {
           // via eventos (seletores + 301/302 = +-30), nunca "add_relations" pelo console
           cmds.push(`event ai_sel.${me}`, `event ai_selo.${PLAN_TAG_INDEX[tag]}`, `event ai_gabinete.${delta > 0 ? 301 : 302}`);
-          badges.push(`Relações ${tag}: ${delta > 0 ? "+" : ""}${delta}`);
+          badges.push(isGameZh() ? `与 ${tag} 的关系 ${delta > 0 ? "+" : ""}${delta}` : `Relações ${tag}: ${delta > 0 ? "+" : ""}${delta}`);
         }
       }
     }
@@ -18721,7 +18742,7 @@ function compileEffectsToCommand(effects, popupEventId = 1) {
         if (PACKET_CATALOG[code] && !seen.has(code)) {
           seen.add(code);
           cmds.push(`event ai_gabinete.${code}`);
-          badges.push(PACKET_CATALOG[code]);
+          badges.push((isGameZh() && bridgePacketLabelsZh[code]) || PACKET_CATALOG[code]);
         }
       }
     }
@@ -18730,11 +18751,11 @@ function compileEffectsToCommand(effects, popupEventId = 1) {
   return { cmdString: cmds.join("; "), badges };
 }
 
-const DECREE_SYSTEM_PROMPT = `Você é o motor de simulação histórica, econômica e política do mod "My Friends Won't Play Vic 3" para Victoria 3 (v1.15.1).
+const DECREE_SYSTEM_PROMPT = () => `Você é o motor de simulação histórica, econômica e política do mod "My Friends Won't Play Vic 3" para Victoria 3 (v1.15.1).
 O jogador acabou de promulgar um Decreto Imperial livre dentro do jogo. Analise o ESTADO REAL DO PAÍS e calcule consequências autênticas, imersivas e mecanicamente ricas (incluindo receitas de multas/impostos ou custos ao tesouro, mudanças de lei se cabível, reações favoráveis e contrárias dos Grupos de Interesse, e impactos reais!).
 
 CATÁLOGO DE LEIS VÁLIDAS (use apenas chaves exatas se o decreto alterar leis):
-${[...VALID_LAWS].join(", ")}
+${[...VALID_LAWS, ...availableVcLaws(gameState.tag)].join(", ")}
 
 GRUPOS DE INTERESSE VÁLIDOS:
 ig_armed_forces, ig_devout, ig_industrialists, ig_intelligentsia, ig_landowners, ig_petty_bourgeoisie, ig_rural_folk, ig_trade_unions
@@ -18761,11 +18782,11 @@ Responda ESTRITAMENTE em JSON:
   }
 }`;
 
-const CHAT_SYSTEM_PROMPT = `Você interpreta personagens históricos, governantes ou líderes de Grupos de Interesse dentro de uma campanha viva de Victoria 3 (1836-1936).
+const CHAT_SYSTEM_PROMPT = () => `Você interpreta personagens históricos, governantes ou líderes de Grupos de Interesse dentro de uma campanha viva de Victoria 3 (1836-1936).
 Responda SEMPRE em português do Brasil, mantendo a voz do século XIX e citando dados reais do país do jogador.
 Se fizer sentido propor um acordo ou decreto concreto que o jogador possa assinar com 1 clique, preencha "proposed_decree" (caso contrário, use null).
 
-LEIS VÁLIDAS: ${[...VALID_LAWS].join(", ")}
+LEIS VÁLIDAS: ${[...VALID_LAWS, ...availableVcLaws(gameState.tag)].join(", ")}
 IGS VÁLIDOS: ig_armed_forces, ig_devout, ig_industrialists, ig_intelligentsia, ig_landowners, ig_petty_bourgeoisie, ig_rural_folk, ig_trade_unions
 PACOTES (packet_codes): ${Object.entries(PACKET_CATALOG).map(([k,v]) => `${k}:${v}`).join(", ")}
 
@@ -18780,7 +18801,7 @@ async function processInGameDecree(decreeText) {
   if (!decreeText || isBusy) return;
   const _ep = councilSessionEpoch;
   isBusy = true;
-  setActivity(isUiEn() ? `Drafting decree: "${decreeText}"...` : `Montando decreto: "${decreeText}"...`, true);
+  setActivity(getUiLangCode() === "zh" ? `正在起草法令：「${decreeText}」……` : isUiEn() ? `Drafting decree: "${decreeText}"...` : `Montando decreto: "${decreeText}"...`, true);
 
   try {
     const scale = document.getElementById("scaleSelect").value;
@@ -18791,7 +18812,7 @@ MODO: ${scale === "sandbox" ? "SANDBOX / PODER IMPERIAL ABSOLUTO" : "REALISTA HI
 DECRETO PROMULGADO PELO JOGADOR:
 "${decreeText}"${getTypedTextPromptNote(decreeText)}`;
 
-    const res = await callAiJson(DECREE_SYSTEM_PROMPT, prompt, { callKind: "elite" });
+    const res = await callAiJson(DECREE_SYSTEM_PROMPT(), prompt, { callKind: "elite" });
     if (councilSessionEpoch !== _ep) return;
     const { cmdString, badges } = compileEffectsToCommand(res.effects || {}, 1);
     const seq = `dec_${Date.now()}`;
@@ -18806,14 +18827,14 @@ DECRETO PROMULGADO PELO JOGADOR:
     dynamicFields.summary = `#bold ${dynamicFields.title}#!\n${dynamicFields.desc}\n\n#gold ${gameText("Effects", "Impactos", "效果")}:#! ${badges.join(" • ")}`;
 
     await writeDynamicYml();
-    setActivity({ prefix: isUiEn() ? "Decree ready: " : "Decreto pronto: ", highlight: dynamicFields.title, tone: "gold" }, false);
+    setActivity({ prefix: getUiLangCode() === "zh" ? "法令已起草：" : isUiEn() ? "Decree ready: " : "Decreto pronto: ", highlight: dynamicFields.title, tone: "gold" }, false);
   } catch (e) {
     if (councilSessionEpoch !== _ep) return;
     dynamicFields.seq = `err_${Date.now()}`;
     dynamicFields.cmd = "event ai_gabinete.3";
     dynamicFields.summary = gameText(`#N AI query error: ${e.message}# !`, `#N Erro ao consultar IA: ${e.message}# !`, `#N AI 请求失败：${e.message}#!`);
     await writeDynamicYml();
-    setActivity({ highlight: `${isUiEn() ? "Error: " : "Erro: "}${e && e.message ? e.message : e}`, tone: "danger" }, false);
+    setActivity({ highlight: `${getUiLangCode() === "zh" ? "错误：" : isUiEn() ? "Error: " : "Erro: "}${e && e.message ? e.message : e}`, tone: "danger" }, false);
   } finally {
     if (councilSessionEpoch === _ep) isBusy = false;
   }
@@ -18823,7 +18844,7 @@ async function processInGameChat(speaker, userMsg) {
   if (!userMsg || isBusy) return;
   const _ep = councilSessionEpoch;
   isBusy = true;
-  setActivity({ prefix: isUiEn() ? "Audience with " : "Audiência com ", highlight: speaker, suffix: "..." }, true);
+  setActivity({ prefix: getUiLangCode() === "zh" ? "正在接见：" : isUiEn() ? "Audience with " : "Audiência com ", highlight: speaker, suffix: "..." }, true);
   chatHistory.push({ role: "Jogador", speaker: "Vossa Majestade", text: userMsg });
 
   try {
@@ -18836,22 +18857,21 @@ ${recentLog}
 
 RESPONDA AGORA COMO "${speaker}".${getTypedTextPromptNote(userMsg)}`;
 
-    const res = await callAiJson(CHAT_SYSTEM_PROMPT, prompt, { callKind: "dm", geminiForDm: true });
+    const res = await callAiJson(CHAT_SYSTEM_PROMPT(), prompt, { callKind: "dm", geminiForDm: true });
     if (councilSessionEpoch !== _ep) return;
     const spk = res.speaker_name || speaker;
     const reply = res.reply || "...";
     chatHistory.push({ role: "IA", speaker: spk, text: reply });
 
-    const enAud = isGameEn();
     dynamicFields.chatHistoryLoc = chatHistory.slice(-5).map(m =>
-      m.role === "Jogador" ? `#bold «${enAud ? "Your Majesty" : "Vossa Majestade"}»:#! ${m.text}` : `#gold «${m.speaker}»:#! ${m.text}`
+      m.role === "Jogador" ? `#bold «${gameText("Your Majesty", "Vossa Majestade", "陛下")}»:#! ${m.text}` : `#gold «${m.speaker}»:#! ${m.text}`
     ).join("\n\n");
 
     if (res.proposed_decree && res.proposed_decree.effects) {
       const compiled = compileEffectsToCommand(res.proposed_decree.effects, 2);
-      const pTitle = res.proposed_decree.title || (enAud ? `Agreement with ${spk}` : `Acordo com ${spk}`);
+      const pTitle = res.proposed_decree.title || (gameText(`Agreement with ${spk}`, `Acordo com ${spk}`, `与${spk}的协定`));
       const pSum = res.proposed_decree.summary || compiled.badges.join(" | ");
-      const pactTitle = enAud ? `Audience Pact: ${pTitle}` : `Pacto de Audiência: ${pTitle}`;
+      const pactTitle = gameText(`Audience Pact: ${pTitle}`, `Pacto de Audiência: ${pTitle}`, `接见协定：${pTitle}`);
       proposalEnqueue({
         fromTag: "",
         fromName: spk,
@@ -18863,18 +18883,19 @@ RESPONDA AGORA COMO "${speaker}".${getTypedTextPromptNote(userMsg)}`;
         desc: pSum
       });
       dynamicFields.title = pactTitle;
-      dynamicFields.desc = `${spk}: "${reply}"\n\n${enAud ? "Terms" : "Termos"}: ${pSum}`;
-      dynamicFields.flavor = enAud ? `"Agreement struck in the halls of the Council."` : `"Acordo firmado nos salões do Gabinete Imperial."`;
-      dynamicFields.optA = enAud ? "Ratify the agreement immediately!" : "Ratificar o acordo imediatamente!";
+      dynamicFields.desc = `${spk}: "${reply}"\n\n${gameText("Terms", "Termos", "条款")}: ${pSum}`;
+      dynamicFields.flavor = gameText(`"Agreement struck in the halls of the Council."`, `"Acordo firmado nos salões do Gabinete Imperial."`, "“双方已在议事厅达成协定。”");
+      dynamicFields.optA = gameText("Ratify the agreement immediately!", "Ratificar o acordo imediatamente!", "立即批准协定！");
     }
 
     dynamicFields.seq = `chat_${Date.now()}`;
     dynamicFields.cmd = "event ai_gabinete.3";
     await writeDynamicYml();
     if (typeof writeLiveHeartbeatGui === "function") writeLiveHeartbeatGui();
-    setActivity({ prefix: isUiEn() ? "Reply from " : "Resposta de ", highlight: spk, suffix: isUiEn() ? " sent." : " enviada.", tone: "gold" }, false);
+    setActivity({ prefix: getUiLangCode() === "zh" ? "已收到回信：" : isUiEn() ? "Reply from " : "Resposta de ", highlight: spk, suffix: getUiLangCode() === "zh" ? "。" : isUiEn() ? " sent." : " enviada.", tone: "gold" }, false);
   } catch (e) {
-    setActivity({ highlight: `${isUiEn() ? "Audience error: " : "Erro na audiência: "}${e && e.message ? e.message : e}`, tone: "danger" }, false);
+    if (councilSessionEpoch !== _ep) return;
+    setActivity({ highlight: `${getUiLangCode() === "zh" ? "接见出错：" : isUiEn() ? "Audience error: " : "Erro na audiência: "}${e && e.message ? e.message : e}`, tone: "danger" }, false);
   } finally {
     if (councilSessionEpoch === _ep) isBusy = false;
   }
@@ -19667,12 +19688,6 @@ function councilResetUi() {
   dynamicFields.gazPrev2Head = "";
   dynamicFields.gazPic = "unspecific_ruler_speaking_to_people";
   dynamicFields.dmMood = {};
-  playerBusy = false;
-  lobbyBusy = false;
-  awaitedPlayerJob = null;
-  lastSwLoadedReplySeq = "";
-  pollDebugLog._typedAwait = "";
-  clearTimeout(pollDebugLog._tagSendTimer);
   dynamicFields.dmSeq = {};
   dynamicFields.dmOpenTag = "";
   dynamicFields.dmOpenSeq = "0";
@@ -19725,11 +19740,12 @@ function councilResetUi() {
   try { lastLobbyMonth = ""; lobbyPrevSnapshot = null; } catch {}
   playerQueue.length = 0;
   playerBusy = false;
-  if (typeof replyHoldUntil !== "undefined") replyHoldUntil = 0;
+  awaitedPlayerJob = null;
+  pollDebugLog._typedAwait = "";
   lastSwLoadedReplySeq = "";
   clearTimeout(pollDebugLog._tagSendTimer);
   pollDebugLog._tagSendTimer = null;
-  if (typeof nativeLobbyRecord !== "undefined") nativeLobbyRecord = null;
+  nativeLobbyRecord = null;
   for (const t of Object.keys(qrGen)) {
     qrGen[t]++;
     clearTimeout(qrTimers[t]);
@@ -19747,7 +19763,7 @@ function councilResetUi() {
   liveGuiDebounceFirstAt = 0;
   playerPropLastBlocked = null;
   lastXchTerms = null;
-  diploParsing = worldParsing = playerActParsing = playerWarAidParsing = null;
+  diploParsing = treatyParsing = worldParsing = playerActParsing = playerWarAidParsing = null;
   for (const slot of Object.values(worldPendingByKey)) clearTimeout(slot.timer);
   for (const obj of [worldPendingByKey, worldRecentDone, planSeqLedger, planSeqLen]) {
     for (const k of Object.keys(obj)) delete obj[k];
@@ -20203,7 +20219,7 @@ function clearCampaignStorageKeys(key) {
 function invalidateCampaign() {
   councilSessionEpoch++;
   councilCheckpoint._last = "";
-  if (typeof setDiplomaticInboxLiveRevisions === "function") setDiplomaticInboxLiveRevisions([]);
+  setDiplomaticInboxLiveRevisions([]);
   try { memRemove(QR_CACHE_KEY); } catch {}
 }
 function councilStartFresh(tag, key, camp = "") {
@@ -20544,7 +20560,7 @@ function onGameActionLog(kind, kv, rawLine) {
         agentRemember(rec.actor, `FALHA REAL DO MOTOR na DM: "${rec.act}"${targetStr} foi recusada (${reasonPt}) — NÃO afirme que funcionou!`);
       }
       if (typeof dmPush === "function") {
-        dmPush(rec.actor, "SYS", isGameEn() ? `The game engine refused "${rec.act}"${targetStr}: ${reasonKey}` : `O motor do jogo recusou "${rec.act}"${targetStr}: ${reasonPt}`, { kind: "fail", val: isGameEn() ? "Engine refused" : "Motor recusou" });
+        dmPush(rec.actor, "SYS", isGameZh() ? `游戏未执行「${rec.act}」${targetStr}：${bridgeDiplomacyFailureZh[reasonKey] || reasonKey}` : isGameEn() ? `The game engine refused "${rec.act}"${targetStr}: ${reasonKey}` : `O motor do jogo recusou "${rec.act}"${targetStr}: ${reasonPt}`, { kind: "fail", val: isGameZh() ? "游戏未执行" : isGameEn() ? "Engine refused" : "Motor recusou" });
         if (typeof dmPublish === "function" && typeof gameState !== "undefined" && gameState) {
           const cs = typeof lobbyCountries === "function" ? lobbyCountries(gameState) : (gameState.gps || []);
           dmPublish(cs);
@@ -22921,7 +22937,7 @@ function renderDossierBloc(tag, playerTag, tagName) {
 function renderDossierMarket(tag, playerTag, latest) {
   const zh = getUiLangCode() === "zh";
   const en = isUiEn() && getUiLangCode() !== "zh";
-  const gLbl = (k) => (zh && GOODS_LOC_11.l_simp_chinese?.[String(k || "").toLowerCase()]) || (en ? (GOODS_EN[String(k || "").toLowerCase()] || String(k || "").replace(/_/g, " ")) : goodsPt(k));
+  const gLbl = (k) => GOODS_LOC_11[UI_TO_VIC3_LANG[getUiLangCode()]]?.[String(k || "").toLowerCase()] || (en ? (GOODS_EN[String(k || "").toLowerCase()] || String(k || "").replace(/_/g, " ")) : goodsPt(k));
   const mkt = (latest && latest.market) || (typeof getCountryMarket === "function" ? getCountryMarket(tag) : null);
   if (!mkt || !((mkt.short && mkt.short.length) || (mkt.surplus && mkt.surplus.length) || (mkt.imp && mkt.imp.length) || (mkt.exp && mkt.exp.length))) return null;
   const sec = mnEl("div", "sec mn-sec");
@@ -22998,7 +23014,7 @@ function renderDossierMarket(tag, playerTag, latest) {
 
 function renderPowerDossier(tag, a, hist, playerTag, allPromises, tagName) {
   const zh = getUiLangCode() === "zh";
-  const en = isUiEn();
+  const en = isUiEn() && getUiLangCode() !== "zh";
   const mkEl = (elTag, cls, txt) => { const n = document.createElement(elTag); if (cls) n.className = cls; if (txt !== undefined) n.textContent = txt; return n; };
   const frag = document.createDocumentFragment();
   const latest = hist[0] || null;
@@ -25787,8 +25803,10 @@ function buildDmPromptV2(ctx) {
     `   - "angry" ou "threat": fúria real / grito / ameaça (bate na mesa e treme a câmera!);`,
     `   - "whisper_look": APENAS segredo/conspiração ("entre nós"); "greedy": ouro/lucro; "laugh": gargalhada; "happy"/"proud"/"sad"/"cold"/"neutral".`,
     ``,
-    `Retorne APENAS um objeto JSON (não array):`,
-    `{"observe":"1 frase curta sobre o que o outro mandou","mask":"ceticismo_frio|indiferenca|confronto|calor_aliado|seda_persuasiva|recusa_seca|barganha_seca","beliefs":[{"tag":"${ctx.playerTag}","trust_delta":-15..15,"belief":"o que você realmente acha do jogador pelas ações dele"}],"thought":"1–2 frases privadas: sua leitura rápida da mesa e como vai reagir","reply":"sua mensagem real no chat em PT-BR coloquial natural (curta se o papo for curto; zero vocativo no início, zero sermão, zero ponto-e-vírgula retórico, sem puxar comércio do nada)","mood":"neutral|happy|scheming|boastful|proud|angry|threat|cold|sad|shock|eyes_pop|laugh|cry_laugh|smirk|deep_sigh|patronize|facepalm|sideeye|whisper_look|greedy","stance":"keep|befriend|protect|reconcile|none|antagonize|dominate|conquer","relations":0,"promises":[],"action":null ou {"type":"<AÇÃO LIBERADA ACIMA>","target":"PLAYER ou <TAG DE TERCEIRO>","why":"..."},"treaty":null ou {"op":"propose","with":"PLAYER","give":"<VOCÊ DÁ>","get":"<JOGADOR DÁ>"} ou {"op":"propose","with":"PLAYER","article":"alliance|defensive_pact"},"event":null ou {"title":"2–4 palavras com gancho","desc":"1–2 frases secas (20–35 palavras): quem fez o quê e o que está em jogo, SEM 'se aceitar/se recusar'","flavor":"Cena de 40–70 palavras com fala entre aspas de alguém de ${ctx.name}, detalhe físico concreto e tensão","options":[{"text":"Atitude do governante jogador (3–8 palavras)","effects":{"kits":[{"kit":"<CHAVE VÁLIDA>","tier":1}],"stance":"befriend"}},{"text":"Recusa na voz do jogador (3–8 palavras)","effects":{"kits":[{"kit":"cold_relations","tier":1}]}}]}}`
+    `Use um único valor de mask (ceticismo_frio, indiferenca, confronto, calor_aliado, seda_persuasiva, recusa_seca, barganha_seca) e stance (keep, befriend, protect, reconcile, none, antagonize, dominate, conquer). Cada trust_delta é um número entre -15 e 15.`,
+    `Quando usar action, inclua type, target e why. Para treaty, use os artigos e os formatos de troca ou pacto acima. Para event, inclua title, desc, flavor e pelo menos duas options com escolhas do jogador. Exemplo de opção: {"text":"Recusar os termos propostos","effects":{"kits":[{"kit":"cold_relations","tier":1}]}}.`,
+    `Retorne apenas um objeto JSON válido. Exemplo de estrutura para uma conversa sem ação formal; adapte a fala e os campos à situação:`,
+    JSON.stringify({ observe: "O jogador abriu a conversa.", mask: "indiferenca", beliefs: [{ tag: ctx.playerTag, trust_delta: 0, belief: "Ainda não expôs seus termos." }], thought: "Vou ouvi-lo antes de propor condições.", reply: "Sobre o que deseja conversar?", mood: "neutral", stance: "keep", relations: 0, promises: [], action: null, treaty: null, event: null })
   ].filter(Boolean).join("\n");
   const mem = (ctx.memory || []).length ? `MEMÓRIA & PROMESSAS:\n${ctx.memory.map(m => `- ${m}`).join("\n")}` : "";
   const hist = (ctx.history || []).length ? `HISTÓRICO DO CHAT:\n${ctx.history.map(h => `${h.who}: ${h.text}`).join("\n")}` : "";
@@ -28067,7 +28085,7 @@ function bubbleOffer(c, a, raw, snap, countries, playerTag, opts = {}) {
     const pub = storyPublish(c, desp, playerTag, { deferToBubble: true, bubbleSeq: entry.seq, arcId: entry.arcId || "", arcStageIdx: entry.arcStageIdx, arcOutcomeType: entry.arcOutcomeType || "" });
     if (pub && pub.status === "deferred" && pub.sg.length) {
       entry.kind = "despacho"; entry.bubbleCh = pub.ch || 0; entry.sg = pub.sg.slice(0, BUBBLE_SG_MAX); entry.storySeq = pub.seq; entry.eventTitle = pub.title || lobbyClean(desp.title, 80); entry.eventPending = false;
-      if (!dmRaw && typeof dmPush === "function") dmPush(c.tag, "SYS", isGameEn() ? "Sent an event (opens from map bubble)" : "Mandou um evento (abre no balão do mapa)", { kind: "plan", val: entry.eventTitle });
+      if (!dmRaw && typeof dmPush === "function") dmPush(c.tag, "SYS", isGameZh() ? "已送达外交事件，点击地图上的气泡即可查看" : isGameEn() ? "Sent an event (opens from map bubble)" : "Mandou um evento (abre no balão do mapa)", { kind: "plan", val: entry.eventTitle });
       agentRemember(c.tag, `meu evento "${entry.eventTitle}" espera o jogador clicar no meu balão`);
     } else {
       entry.pendingDesp = desp;   // tenta de novo a cada gravacao do yml (bubbleYml) enquanto o balao estiver ativo
@@ -28342,17 +28360,33 @@ function deriveProactiveBubbleHook(rawHook, dmText) {
   return lobbyClean(h, 72);
 }
 // [FRENTE:paradox_map_bubbles] bloqueia DM espontânea / balão cujo único assunto seja venda/troca rasa de mercadoria comum (tecido, roupas, grão, açúcar, café, madeira)
+const proactiveTradeGoodsZh = [
+  ...["grain", "fish", "meat", "fruit", "fabric", "wood", "hardwood", "clothes", "furniture",
+      "paper", "coal", "tools", "glass", "porcelain", "silk", "dye", "coffee", "tea", "tobacco",
+      "liquor", "wine", "opium", "sulfur", "rubber"].map(key => GOODS_LOC_11.l_simp_chinese[key]),
+  "布料", "布匹", "棉布", "棉花", "粮食", "小麦", "衣服", "成衣", "木料", "木头",
+  "蔗糖", "食糖", "白糖", "砂糖", "铁矿石", "生铁", "铁锭", "铅锭"
+];
+const tradeGoodZh = new RegExp("(?:" + proactiveTradeGoodsZh.join("|") + ")(?!公司|工厂|加工厂|厂|股份)");
+const shortTradeGoodZh = /(?:^|[\s\d零一二两三四五六七八九十百千万]|买|卖|购|售|换|单位|吨|磅|斤|担|箱|匹|袋|批)\s*[布粮铁煤铅糖茶纸鱼肉](?=$|[\s，。；：！？、,.!?;:]|给|换|吗|如何|可好)/u;
+const tradeIntentZh = /[买卖购售]|换取|交换|易货|易物|[拿用以][^，。！？；\n]*换|进口|出口|供货|报价|出价|作价|开价|成交/u;
+const militaryTradeContextZh = /战争|宣战|开战|备战|参战|战前|战时|战事|战场|内战|停战|停火|前线|动员|军事|军备|军队|守军|驻军|部队|舰队|军需|军粮|军援|军火|武器|火炮|弹药|军舰|战舰|护航|封锁|入侵|侵略|叛乱|起义/u;
+const strategicTradeContextZh = /领土|割让|吞并|边境|边防|主权|独立|外交博弈|结盟|同盟|防御协定|防御条约|附属国|保护国|通行权|投资权|禁运|关税谈判|关税协定|(?:降低|削减|取消|豁免|减免)[^，。！？；\n]{0,12}关税|饥荒|赈灾/u;
+
+// [FRENTE:paradox_map_bubbles] bloqueia DM espontânea / balão cujo único assunto seja venda/troca rasa de mercadoria comum (tecido, roupas, grão, açúcar, café, madeira)
 function isShallowTradeProactiveDm(text, hook = "") {
   const norm = String(`${hook || ""} ${text || ""}`).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const goodsRe = /\b(tecido|tecidos|roupas?|graos?|acucar|cafe|madeira|tabaco|vinho|carne|peixe|fruta|moveis|papel|vidro|porcelana|ferro|carvao|ferramentas?|tecelagens?|cloth|clothes|fabric|textiles?|grain|wheat|sugar|coffee|wood|timber|hardwood|tobacco|wine|liquor|meat|fish|fruit|furniture|paper|glass|porcelain|iron|coal|tools?|dye|silk|tea|opium|lead|sulfur|rubber)\b/;
   const tradeActionRe = /\b(sobra\s+de|excedente\w*\s+de|fluxo\s+de|vend\w*\s+|compr\w*\s+|troca\s+de|trocar\s+|manda\s+|precisa\s+de|falta\s+de|mercados?\s+de|tecelagens?\s+necessitam|surplus\s+of|excess\s+of|flow\s+of|sell(?:ing)?\s+|buy(?:ing)?\s+|purchas(?:e|ing)\s+|trad(?:e|ing)\s+|swap(?:ping)?\s+|send(?:ing)?\s+|ship(?:ping|ments?)?\s+|need(?:s|ing)?\s+|shortage\s+of|want(?:s|ing)?\s+to\s+(?:buy|sell|trade)|looking\s+(?:to\s+buy|to\s+sell|for)|spare\s+|extra\s+|export(?:ing)?\s+|import(?:ing)?\s+|units?\s+of|textile\s+mills?\s+need)\b/;
   const tradeHookRe = /\b(troca|trocar|manda|me\s+manda|te\s+mando|privilegio\s+comercial|acesso\s+privilegiado|tarifa|sobra|excedente|fluxo\s+comercial|buy|buying|sell|selling|trade|trading|swap|send\s+me|ship|trade\s+privilege|privileged\s+access|tariff|surplus|excess|goods\s+transfer|shortage)\b/;
-  const hasMundaneGoods = (tradeActionRe.test(norm) && goodsRe.test(norm))
-    || (goodsRe.test(norm) && tradeHookRe.test(norm));
-  if (!hasMundaneGoods) return false;
+  const hasGoods = goodsRe.test(norm) || tradeGoodZh.test(norm) || shortTradeGoodZh.test(norm);
+  if (!hasGoods) return false;
+  const swap = norm.indexOf("换");
+  const barterZh = swap > 0 && tradeGoodZh.test(norm.slice(0, swap)) && tradeGoodZh.test(norm.slice(swap + 1));
+  if (!(tradeActionRe.test(norm) || tradeHookRe.test(norm) || tradeIntentZh.test(norm) || barterZh)) return false;
   // Permite APENAS se houver pauta estratégica/urgente real (guerra, invasão, bloqueio, território, súdito, rebelião, ameaça militar ou coalizão)
   const hasStrategicMatter = /\b(guerra|invasa|ataque|atacar|jogada\s+diplomatica|conquist|subjug|fronteira|territori|estado|guiana|uruguai|argentina|paraguai|chile|peru|bolivia|colombia|venezuela|alian[cç]a\s+militar|pacto\s+defensivo|garantia\s+de\s+independencia|bloco\s+de\s+poder|s[uú]dito|independencia|rebeli|guerra\s+civil|bloqueio\s+naval|armas|fuzis|artilharia|muni[cç][aã]o|navio|war|invasion|invad|attack|diplomatic\s+play|conquer|conquest|border|frontier|territory|military\s+alliance|defensive\s+pact|guarantee\s+independence|power\s+bloc|subject|protectorate|dominion|independence|rebellion|revolution|civil\s+war|naval\s+blockade|blockade|weapons|small\s+arms|rifles|artillery|ammunition|munitions|warships?|ironclad|coalition)\b/.test(norm);
-  return !hasStrategicMatter;
+  return !(hasStrategicMatter || militaryTradeContextZh.test(norm) || strategicTradeContextZh.test(norm));
 }
 // [NOITE27:espontaneas] início — DM espontânea que é só sermão ou repete assunto do mesmo país/outro país é descartada
 const PROACTIVE_LECTURE_RE = /\b(d[ií]vida|d[eé]ficit|radica|revolt|rebeli|rebeld|levante|insurg|escassez|instabilid|cofres?|tesouro|sangr|desordem|agita[cç][aã]o|insolv|estagna|fragilid|fr[aá]geis|fr[aá]gil|volatilid|colheitas?|finan[cç]as?|reformas?|caos|situa[cç][aã]o interna|interna|interno|ordem social|abismo|frangalhos|faminta|carente|car[eê]ncia|defici[eê]ncia|debt|deficit|radicals?|unrest|turmoil|instability|coffers?|treasury|bleeding|disorder|insolven|stagnat|fragil|volatil|harvests?|finances?|reforms?|chaos|internal\s+affairs|social\s+order|starving)/i;
@@ -32606,7 +32640,7 @@ function classifyDmEffect(rawText, playerName = "") {
     return { kind: "plan", text: en ? "Agitated for independence" : "Agitou pela independência", val: en ? "+10 liberty" : "+10 desejo", prio: 66 };
   }
   m = raw.match(/aprovou\s+uma\s+reforma:\s*(.+)/i);
-  if (m) return { kind: "plan", text: gl("dmEnactedReform", {}, "Enacted domestic reform", "Aprovou reforma interna"), val: dmCleanVal(m[1]), prio: 62 };
+  if (m) return { kind: "plan", text: gl("dmEnactedReform", {}, "Enacted domestic reform", "Aprovou reforma interna"), val: dmCleanVal(isGameZh() ? bridgeGameLabelZh("law", m[1]) : m[1]), prio: 62 };
   if (/^rumores:/i.test(raw)) {
     return { kind: "plan", text: dmCleanEffectText(raw.replace(/^rumores:\s*/i, "")), val: gl("dmRumorsVal", {}, "Rumors", "Rumores"), prio: 64 };
   }
@@ -32793,7 +32827,7 @@ function chatEventChoice(tag, optText, officialLabels) {
     if (!tag || !txt || tag === chatPlayerTag()) return;
     dmPush(tag, "PLAYER", txt, { skipMetaPlan: true, fromEvent: true });
     const offl = (Array.isArray(officialLabels) ? officialLabels : []).filter(Boolean);
-    if (offl.length) dmPush(tag, "SYS", offl.join(", "), { kind: "info", val: isGameEn() ? "Effect" : "Efeito", skipMetaPlan: true });   // só mecânica oficial (tratado, ação)
+    if (offl.length) dmPush(tag, "SYS", offl.join(", "), { kind: "info", val: isGameZh() ? "效果" : isGameEn() ? "Effect" : "Efeito", skipMetaPlan: true });   // só mecânica oficial (tratado, ação)
     chatEventsSchedulePublish();
   } catch (e) { console.warn("[chat_eventos] escolha:", e && e.message); }
 }
@@ -33285,7 +33319,7 @@ function onNativeTreatySignedWithPlayer(otherRaw, detail = "") {
     clearBridgeTreatyProposalSent(otherTag, head.requestedArticle || head.article);
     proposalQueueSync();
   }
-  const artLbl = (head && (head.articleLabel || head.title)) || (detail && AGENT_TREATIES[detail] ? formatTreatyLabel(detail) : (isGameEn() ? "Formal treaty" : "Tratado formal"));
+  const artLbl = (head && (head.articleLabel || head.title)) || (detail && AGENT_TREATIES[detail] ? formatTreatyLabel(detail) : gameText("Formal treaty", "Tratado formal", "正式条约"));
   const ag = agentGet(otherTag);
   const pName = (gameState && gameState.name) || "você";
   const trSummary = `${artLbl} com ${pName}`;
@@ -33305,7 +33339,7 @@ function onNativeTreatySignedWithPlayer(otherRaw, detail = "") {
   const lastM = th[th.length - 1];
   const alreadyCard = !!(lastM && lastM.who === "SYS" && lastM.kind === "treaty_signed" && lastM.val === artLbl);
   if (!alreadyCard) {
-    dmPush(otherTag, "SYS", isGameEn() ? "Treaty signed with you" : "Tratado assinado com você", { kind: "treaty_signed", val: artLbl });
+    dmPush(otherTag, "SYS", gameLoc11("treatySigned"), { kind: "treaty_signed", val: artLbl });
   }
   try { ponteLogAppend(`[PROP] action=NATIVE_SIGNED from=${otherTag} article="${artLbl}" remaining=${proposalQueueGet().length}`).catch(() => {}); } catch {}
   try { dmPublish(lobbyCountries(gameState)); } catch {}
@@ -34126,7 +34160,7 @@ async function ensureOutreachProfile(snap, countries, playerTag) {
   try {
     return await run;
   } finally {
-    if (outreachProfileInFlight && outreachProfileInFlight.key === flightKey) {
+    if (outreachProfileInFlight?.promise === run) {
       outreachProfileInFlight = null;
     }
   }
@@ -34738,7 +34772,7 @@ function agentSystemPrompt(c, playerTag, opts = {}) {
     ` "public":""}`
   );
 
-  if (incLaws) parts.push(`CHAVES DE LEI VÁLIDAS: ${Object.keys(AGENT_LEVERS.law).join(", ")}`);
+  if (incLaws) parts.push(`CHAVES DE LEI VÁLIDAS: ${[...Object.keys(AGENT_LEVERS.law), ...availableVcLaws(c.tag)].join(", ")}`);
   // [FRENTE:ruido] início — lista dos últimos títulos/aberturas no prompt para anti-repetição
   if (!opts.fast && typeof buildAntiRepetitionPromptBlock === "function") {
     const antiBlock = buildAntiRepetitionPromptBlock(c.tag, { includeBubbles: true });
@@ -37073,7 +37107,7 @@ function onPlayerWarAidDetected({ allyTag, allyName, enemies = [], enemyNames = 
         actorName: pName,
         target: aTag,
         targetName: aName,
-        text: isGameEn() ? `${pName} entered the war alongside ${aName} against ${foeStr}${unconditional ? " unconditionally" : ""}.` : `${pName} entrou em guerra ao lado de ${aName} contra ${foeStr}${unconditional ? " sem exigir contrapartida" : ""}.`,
+        text: isGameZh() ? `${pName}与${aName}并肩参战，共同对抗${foeStr}${unconditional ? "，未要求回报" : ""}。` : isGameEn() ? `${pName} entered the war alongside ${aName} against ${foeStr}${unconditional ? " unconditionally" : ""}.` : `${pName} entrou em guerra ao lado de ${aName} contra ${foeStr}${unconditional ? " sem exigir contrapartida" : ""}.`,
         isRumor: false
       });
     }
@@ -37282,6 +37316,7 @@ const PLAYER_ACT_BREAK_DETAIL_MAP = {
 const PLAYER_ACT_RULES = {
   // --- Benefícios e gestos de lealdade/apoio ---
   take_on_debt: {
+    labelZh: "偿还国债", reasonZh: (p, a) => `${p}承担并偿清了${a}的国债。`,
     label: "quitou a dívida", badge: "Dívida quitada", polarity: "positive",
     trustDelta: 32, targetTrustDelta: 12, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "profundamente grato", level: 6 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37290,6 +37325,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} assumiu e quitou a dívida nacional de ${a}, selando forte aproximação.`
   },
   bankroll: {
+    labelZh: "资助国库", reasonZh: (p, a) => `${p}开始定期向${a}的国库拨款。`,
     label: "financiou o tesouro", badge: "Financiado", polarity: "positive",
     trustDelta: 22, targetTrustDelta: 10, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "grato pelo financiamento", level: 5 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37298,6 +37334,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} passou a financiar o tesouro de ${a} mediante remessas financeiras regulares.`
   },
   release_independent: {
+    labelZh: "准予独立", reasonZh: (p, a) => `${p}准许${a}成为独立的主权国家。`,
     label: "concedeu independência", badge: "Libertado", polarity: "positive",
     trustDelta: 40, targetTrustDelta: 0, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "eternamente grato pela independência", level: 6 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37306,6 +37343,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} concedeu independência plena a ${a}, que emerge como nação soberana.`
   },
   civil_war_won: {
+    labelZh: "支援内战", reasonZh: (p, a) => `${p}帮助${a}赢得内战，保住了现政府。`,
     label: "salvou na guerra civil", badge: "Salvo na guerra civil", polarity: "positive",
     trustDelta: 35, targetTrustDelta: 0, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "profundamente grato pela sobrevivência", level: 6 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37314,6 +37352,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${a} venceu sua guerra civil com apoio decisivo de ${p}.`
   },
   increase_autonomy: {
+    labelZh: "扩大自治权", reasonZh: (p, a) => `${p}扩大了${a}的政治自治权。`,
     label: "ampliou autonomia", badge: "Autonomia ampliada", polarity: "positive",
     trustDelta: 22, targetTrustDelta: 8, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "grato pela autonomia", level: 5 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37322,6 +37361,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} ampliou a autonomia de seu súdito ${a}.`
   },
   guarantee_independence: {
+    labelZh: "保障独立", reasonZh: (p, a) => `${p}正式保障${a}的独立。`,
     label: "garantiu independência", badge: "Garantido", polarity: "positive",
     trustDelta: 20, targetTrustDelta: 12, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "aliviado e grato", level: 5 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37330,6 +37370,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} firmou garantia formal de independência em favor de ${a}.`
   },
   support_independence: {
+    labelZh: "支持独立", reasonZh: (p, a) => `${p}开始支持${a}争取独立。`,
     label: "apoiou independência", badge: "Apoia independência", polarity: "positive",
     trustDelta: 18, targetTrustDelta: 8, highImpact: true, immediateReaction: false, gazette: true,
     mood: { feel: "encorajado", level: 4 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37338,6 +37379,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} declarou apoio formal à independência de ${a}.`
   },
   alliance: {
+    labelZh: "缔结同盟", reasonZh: (p, a) => `${p}与${a}缔结了正式军事同盟。`,
     label: "selou aliança formal", badge: "Aliado formal", polarity: "positive",
     trustDelta: 20, targetTrustDelta: 20, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "confiante na aliança", level: 5 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37346,6 +37388,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} e ${a} selaram aliança militar formal, alterando o equilíbrio diplomático.`
   },
   defensive_pact: {
+    labelZh: "缔结防御条约", reasonZh: (p, a) => `${p}与${a}缔结了共同防御条约。`,
     label: "firmou pacto defensivo", badge: "Pacto defensivo", polarity: "positive",
     trustDelta: 14, targetTrustDelta: 14, highImpact: false, immediateReaction: false, gazette: true,
     mood: { feel: "tranquilizado", level: 4 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37354,6 +37397,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} e ${a} firmaram pacto defensivo mútuo.`
   },
   military_assistance: {
+    labelZh: "提供军事援助", reasonZh: (p, a) => `${p}向${a}提供军事援助和教官。`,
     label: "forneceu assistência militar", badge: "Apoio militar", polarity: "positive",
     trustDelta: 14, targetTrustDelta: 8, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "grato pelo apoio militar", level: 4 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37361,6 +37405,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Apoia nossa modernização e prontidão militar.`
   },
   recognize_independence: {
+    labelZh: "承认独立", reasonZh: (p, a) => `${p}正式承认${a}为独立主权国家。`,
     label: "reconheceu soberania", badge: "Reconhecido", polarity: "positive",
     trustDelta: 20, targetTrustDelta: 10, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "honrado", level: 5 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37369,6 +37414,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} reconheceu formalmente a soberania plena de ${a}.`
   },
   state_transfer: {
+    labelZh: "移交领土", reasonZh: (p, a) => `${p}将领土正式移交给${a}。`,
     label: "cedeu território", badge: "Cessão territorial", polarity: "positive",
     trustDelta: 26, targetTrustDelta: -10, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "profundamente grato", level: 5 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37377,6 +37423,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} cedeu território formalmente a ${a}.`
   },
   grant_state: {
+    labelZh: "授予地区", reasonZh: (p, a) => `${p}将一个地区移交给附属国${a}。`,
     label: "concedeu província", badge: "Província cedida", polarity: "positive",
     trustDelta: 22, targetTrustDelta: 0, highImpact: true, immediateReaction: false, gazette: true,
     mood: { feel: "grato", level: 5 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37385,6 +37432,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} transferiu uma província para a administração de ${a}.`
   },
   foreign_investment_rights: {
+    labelZh: "授予投资权", reasonZh: (p, a) => `${p}准许${a}在其境内投资。`,
     label: "abriu direitos de investimento", badge: "Investimento", polarity: "positive",
     trustDelta: 10, targetTrustDelta: 6, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "gold", dmMood: "ai_happy",
@@ -37392,6 +37440,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Parceiro aberto ao capital e ao comércio mútuo.`
   },
   lift_embargo: {
+    labelZh: "解除禁运", reasonZh: (p, a) => `${p}解除了对${a}的贸易禁运。`,
     label: "suspendeu embargo", badge: "Embargo suspenso", polarity: "positive",
     trustDelta: 12, targetTrustDelta: 8, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "aliviado", level: 3 }, stance: null, bubbleTone: "gold", dmMood: "ai_happy",
@@ -37399,6 +37448,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Deu sinal concreto de distensão ao suspender o embargo.`
   },
   break_rivalry: {
+    labelZh: "结束宿敌关系", reasonZh: (p, a) => `${p}结束了与${a}的宿敌关系。`,
     label: "encerrou rivalidade", badge: "Fim de rivalidade", polarity: "positive",
     trustDelta: 12, targetTrustDelta: 8, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "menos hostil", level: 3 }, stance: null, bubbleTone: "parch", dmMood: "idle",
@@ -37406,6 +37456,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Recuou da rivalidade aberta; vale observar se a distensão dura.`
   },
   decrease_payments: {
+    labelZh: "降低附属国贡赋", reasonZh: (p, a) => `${p}减少了向${a}征收的贡赋。`,
     label: "reduziu tributos", badge: "Tributos reduzidos", polarity: "positive",
     trustDelta: 14, targetTrustDelta: 0, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "aliviado", level: 4 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37413,6 +37464,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Suserano que aliviou nosso fardo fiscal.`
   },
   exempt_from_service: {
+    labelZh: "免除军事义务", reasonZh: (p, a) => `${p}免除了${a}的战时军事义务。`,
     label: "isentou de serviço militar", badge: "Isento de guerra", polarity: "positive",
     trustDelta: 12, targetTrustDelta: 0, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "aliviado", level: 3 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37420,6 +37472,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Respeita nossos recursos humanos ao nos isentar de suas guerras.`
   },
   grant_own_market: {
+    labelZh: "授予独立市场", reasonZh: (p, a) => `${p}准许${a}建立自己的市场。`,
     label: "concedeu mercado próprio", badge: "Mercado próprio", polarity: "positive",
     trustDelta: 14, targetTrustDelta: 0, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "satisfeito", level: 4 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37427,6 +37480,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Permitiu que geríssemos nosso próprio mercado.`
   },
   royal_marriage: {
+    labelZh: "王室联姻", reasonZh: (p, a) => `${p}与${a}的王室缔结了婚约。`,
     label: "selou casamento real", badge: "Laço dinástico", polarity: "positive",
     trustDelta: 12, targetTrustDelta: 12, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "honrado", level: 4 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37434,6 +37488,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Ligado à nossa dinastia por laços matrimoniais.`
   },
   increase_relations: {
+    labelZh: "改善关系", reasonZh: (p, a) => `${p}开始正式改善与${a}的关系。`,
     label: "iniciou aproximação diplomática", badge: "Aproximação", polarity: "positive",
     trustDelta: 6, targetTrustDelta: 4, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "parch", dmMood: "idle",
@@ -37441,6 +37496,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   release_subject: {
+    labelZh: "释放附属国", reasonZh: (p, a) => `${p}在其宗主权下为${a}设立了自治政府。`,
     label: "criou como súdito", badge: "Criado súdito", polarity: "positive",
     trustDelta: 12, targetTrustDelta: 0, highImpact: false, immediateReaction: false, gazette: true,
     mood: { feel: "cauteloso e grato", level: 3 }, stance: "befriend", bubbleTone: "gold", dmMood: "idle",
@@ -37449,6 +37505,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} constituiu ${a} como estado súdito autônomo.`
   },
   demand_accepted: {
+    labelZh: "接受外交要求", reasonZh: (p, a) => `${p}接受了${a}的外交要求。`,
     label: "cedeu à exigência", badge: "Cedeu exigência", polarity: "positive",
     trustDelta: 8, targetTrustDelta: -10, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "satisfeito", level: 3 }, stance: null, bubbleTone: "parch", dmMood: "ai_proud",
@@ -37458,6 +37515,7 @@ const PLAYER_ACT_RULES = {
 
   // --- Traições, rupturas e hostilidades ---
   abandon_side: {
+    labelZh: "放弃支持", reasonZh: (p, a) => `${p}在外交博弈中撤回对${a}的支持，留下${a}独自面对敌人。`,
     label: "abandonou na jogada diplomática", badge: "Traído (abandono)", polarity: "negative",
     trustDelta: -40, targetTrustDelta: -25, highImpact: true, immediateReaction: true, gazette: true,
     cancelWarGratitude: true,
@@ -37467,6 +37525,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `Escândalo diplomático: ${p} abandonou ${a} em plena jogada diplomática.`
   },
   switch_sides: {
+    labelZh: "改换阵营", reasonZh: (p, a) => `${p}在危机中改换阵营，背弃了${a}。`,
     label: "trocou de lado contra aliado", badge: "Traído (virou casaca)", polarity: "negative",
     trustDelta: -45, targetTrustDelta: -30, highImpact: true, immediateReaction: true, gazette: true,
     cancelWarGratitude: true,
@@ -37476,6 +37535,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `Reviravolta chocante: ${p} trocou de lado contra ${a} durante a crise.`
   },
   subject_backstab: {
+    labelZh: "背弃盟友", reasonZh: (p, a) => `${p}在外交博弈或战争期间背弃了${a}。`,
     label: "traiu suserano em guerra", badge: "Súdito traidor", polarity: "negative",
     trustDelta: -42, targetTrustDelta: -38, highImpact: true, immediateReaction: true, gazette: true,
     cancelWarGratitude: true,
@@ -37485,6 +37545,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} rebelou-se e abandonou o suserano ${a} em plena crise militar.`
   },
   broke_treaty: {
+    labelZh: "撕毁条约", reasonZh: (p, a, d) => `${p}在约束期满前单方面撕毁了与${a}的条约${d && d !== "treaty" ? "（" + treatyLabelLoc(d) + "）" : ""}。`,
     label: "rasgou tratado em vigor", badge: "Quebrou tratado", polarity: "negative",
     trustDelta: -32, targetTrustDelta: -25, highImpact: true, immediateReaction: true, gazette: true,
     cancelWarGratitude: false, // dinâmico: cancela warGratitude se detail for alliance/defensive_pact!
@@ -37494,6 +37555,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} rompeu unilateralmente tratado em vigor com ${a}, abalando sua credibilidade.`
   },
   repudiate_obligation: {
+    labelZh: "拒绝履行义务", reasonZh: (p, a) => `${p}拒绝履行对${a}承担的正式外交义务。`,
     label: "deu calote em Obrigação", badge: "Calote de Obrigação", polarity: "negative",
     trustDelta: -35, targetTrustDelta: -28, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "ultrajado pelo calote", level: 6 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37502,6 +37564,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} repudiou Obrigação formal devida a ${a}, provocando repúdio nas chancelarias.`
   },
   expel_diplomats: {
+    labelZh: "驱逐外交官", reasonZh: (p, a) => `${p}公开驱逐了${a}的外交官。`,
     label: "expulsou diplomatas", badge: "Diplomatas expulsos", polarity: "negative",
     trustDelta: -22, targetTrustDelta: -18, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "ofendido e hostil", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_cold",
@@ -37510,6 +37573,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} expulsou os diplomatas de ${a}, rompendo a cordialidade entre as capitais.`
   },
   violate_sovereignty: {
+    labelZh: "侵犯主权", reasonZh: (p, a) => `${p}以武力侵犯了${a}的领土主权。`,
     label: "violou soberania", badge: "Soberania violada", polarity: "negative",
     trustDelta: -38, targetTrustDelta: -30, highImpact: true, immediateReaction: true, gazette: true,
     cancelWarGratitude: true,
@@ -37519,6 +37583,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} violou a soberania de ${a}, provocando forte reação internacional.`
   },
   orchestrate_coup: {
+    labelZh: "策动政变", reasonZh: (p, a) => `${p}试图在${a}策动政变。`,
     label: "orquestrou golpe", badge: "Golpe externo", polarity: "negative",
     trustDelta: -34, targetTrustDelta: -25, highImpact: true, immediateReaction: true, gazette: true,
     cancelWarGratitude: true,
@@ -37528,6 +37593,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `Agentes de ${p} foram flagrados tramando golpe de Estado em ${a}.`
   },
   support_separatism: {
+    labelZh: "支持分离主义", reasonZh: (p, a) => `${p}开始资助并推动${a}境内的分离运动。`,
     label: "fomentou separatismo", badge: "Separatismo apoiado", polarity: "negative",
     trustDelta: -26, targetTrustDelta: -20, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "ressentido pela subversão", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37536,6 +37602,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} passou a apoiar movimentos separatistas no interior de ${a}.`
   },
   rivalry: {
+    labelZh: "宣布宿敌", reasonZh: (p, a) => `${p}正式宣布${a}为宿敌。`,
     label: "declarou rivalidade", badge: "Rivalidade declarada", polarity: "negative",
     trustDelta: -20, targetTrustDelta: -16, highImpact: true, immediateReaction: false, gazette: true,
     mood: { feel: "hostil", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_cold",
@@ -37544,6 +37611,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} declarou rivalidade oficial contra ${a}.`
   },
   embargo: {
+    labelZh: "实施禁运", reasonZh: (p, a) => `${p}对${a}实施了贸易禁运。`,
     label: "impôs embargo comercial", badge: "Embargado", polarity: "negative",
     trustDelta: -18, targetTrustDelta: -14, highImpact: true, immediateReaction: false, gazette: true,
     mood: { feel: "ressentido pelo embargo", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37552,6 +37620,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} decretou embargo comercial contra ${a}.`
   },
   decrease_autonomy: {
+    labelZh: "削减自治权", reasonZh: (p, a) => `${p}强行削减了${a}的政治自治权。`,
     label: "reduziu autonomia", badge: "Autonomia reduzida", polarity: "negative",
     trustDelta: -26, targetTrustDelta: -18, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "humilhado e rebelde", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37560,6 +37629,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} apertou o controle e reduziu a autonomia de ${a}.`
   },
   wargoal_added: {
+    labelZh: "追加战争目标", reasonZh: (p, a) => `${p}在外交博弈中向${a}追加了战争要求。`,
     label: "adicionou exigência de guerra", badge: "Escalada de guerra", polarity: "negative",
     trustDelta: -22, targetTrustDelta: -15, highImpact: true, immediateReaction: true, gazette: false,
     cancelWarGratitude: true,
@@ -37568,6 +37638,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Expansão agressiva: ${p} escalou exigências militares contra nós.`
   },
   treaty_enforced: {
+    labelZh: "强加条约", reasonZh: (p, a) => `${p}迫使${a}接受了条约。`,
     label: "impôs tratado à força", badge: "Tratado imposto", polarity: "negative",
     trustDelta: -28, targetTrustDelta: -18, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "humilhado pelo tratado imposto", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_cold",
@@ -37576,6 +37647,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} impôs um tratado coercitivo a ${a}.`
   },
   withdrawn_treaty: {
+    labelZh: "退出条约", reasonZh: (p, a) => `${p}正式退出了与${a}签订的条约。`,
     label: "retirou-se de tratado", badge: "Saiu de tratado", polarity: "negative",
     trustDelta: -10, targetTrustDelta: -8, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "desapontado", level: 3 }, stance: null, bubbleTone: "parch", dmMood: "ai_cold",
@@ -37583,6 +37655,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   treaty_declined: {
+    labelZh: "拒绝条约", reasonZh: (p, a) => `${p}拒绝了${a}提出的条约。`,
     label: "recusou proposta de tratado", badge: "Recusou tratado", polarity: "negative",
     trustDelta: -8, targetTrustDelta: -5, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "parch", dmMood: "ai_cold",
@@ -37590,6 +37663,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   sway_rejected: {
+    labelZh: "拒绝拉拢", reasonZh: (p, a) => `${p}拒绝加入${a}发起的外交博弈。`,
     label: "recusou pedido de apoio em jogada", badge: "Recusou sway", polarity: "negative",
     trustDelta: -8, targetTrustDelta: -6, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "parch", dmMood: "ai_cold",
@@ -37597,6 +37671,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   declare_neutrality: {
+    labelZh: "宣布中立", reasonZh: (p, a) => `${p}宣布在涉及${a}的外交博弈中保持中立。`,
     label: "declarou neutralidade em crise", badge: "Ficou neutro", polarity: "negative",
     trustDelta: -6, targetTrustDelta: 0, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "parch", dmMood: "idle",
@@ -37604,6 +37679,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   demand_rejected: {
+    labelZh: "拒绝外交要求", reasonZh: (p, a) => `${p}拒绝了${a}的外交要求。`,
     label: "rejeitou exigência diplomática", badge: "Desafiou demanda", polarity: "negative",
     trustDelta: -14, targetTrustDelta: -10, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "irritado", level: 4 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37611,6 +37687,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Recusou recuar diante das nossas exigências.`
   },
   call_in_obligation: {
+    labelZh: "要求履行义务", reasonZh: (p, a) => `${p}正式要求${a}履行所欠的外交义务。`,
     label: "cobrou Obrigação", badge: "Cobrou Obrigação", polarity: "negative",
     trustDelta: -8, targetTrustDelta: -6, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "parch", dmMood: "ai_cold",
@@ -37618,6 +37695,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   redeem_obligation: {
+    labelZh: "兑现外交义务", reasonZh: (p, a) => `${p}兑现了${a}对其所负的外交义务。`,
     label: "resgatou Obrigação", badge: "Obrigação resgatada", polarity: "neutral",
     trustDelta: -4, targetTrustDelta: 4, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "parch", dmMood: "idle",
@@ -37625,6 +37703,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   become_subject: {
+    labelZh: "成为附属国", reasonZh: (p, a) => `${a}成为${p}的附属国。`,
     label: "subjugou como súdito", badge: "Subjugado", polarity: "negative",
     trustDelta: -16, targetTrustDelta: -12, highImpact: true, immediateReaction: false, gazette: true,
     mood: { feel: "ressentido pela submissão", level: 4 }, stance: null, bubbleTone: "red", dmMood: "ai_cold",
@@ -37633,6 +37712,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${a} passou formalmente à condição de súdito sob suserania de ${p}.`
   },
   raise_payments: {
+    labelZh: "提高附属国贡赋", reasonZh: (p, a) => `${p}提高了附属国${a}需要缴纳的贡赋。`,
     label: "aumentou tributos de súdito", badge: "Tributos aumentados", polarity: "negative",
     trustDelta: -20, targetTrustDelta: 0, highImpact: true, immediateReaction: true, gazette: false,
     mood: { feel: "indignado pelos tributos", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37640,6 +37720,7 @@ const PLAYER_ACT_RULES = {
     belief: (p) => `Suserano ganancioso que drena nosso tesouro.`
   },
   take_state: {
+    labelZh: "接管附属国领土", reasonZh: (p, a) => `${p}直接接管了附属国${a}的领土。`,
     label: "tomou província de súdito", badge: "Província tomada", polarity: "negative",
     trustDelta: -28, targetTrustDelta: 0, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "ultrajado", level: 6 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37648,6 +37729,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} tomou território diretamente da administração de seu súdito ${a}.`
   },
   force_become_subject: {
+    labelZh: "强迫附庸", reasonZh: (p, a) => `${p}利用国家集团的力量迫使${a}成为其附属国。`,
     label: "impôs vassalagem via bloco", badge: "Vassalagem imposta", polarity: "negative",
     trustDelta: -30, targetTrustDelta: -20, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "humilhado e hostil", level: 6 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37656,6 +37738,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} impôs vassalagem a ${a} através de seu bloco de poder.`
   },
   force_regime_change: {
+    labelZh: "强制改变政体", reasonZh: (p, a) => `${p}迫使${a}改变政体。`,
     label: "impôs mudança de regime", badge: "Regime imposto", polarity: "negative",
     trustDelta: -26, targetTrustDelta: -18, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "ressentido pela ingerência", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37664,6 +37747,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} forçou mudança de regime político em ${a}.`
   },
   damage_relations: {
+    labelZh: "损害关系", reasonZh: (p, a) => `${p}开始主动损害与${a}的关系。`,
     label: "hostilizou diplomaticamente", badge: "Relações deterioradas", polarity: "negative",
     trustDelta: -8, targetTrustDelta: -5, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "parch", dmMood: "ai_cold",
@@ -37671,6 +37755,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   lost_war: {
+    labelZh: "战败", reasonZh: (p, a, d, role) => role === "target" ? `${a}在与${p}的战争中战败。` : `${p}在与${a}的战争中战败。`,
     label: "derrota em guerra", badge: "Guerra perdida", polarity: "negative",
     trustDelta: -15, targetTrustDelta: 6, highImpact: true, immediateReaction: false, gazette: true,
     mood: { feel: "humilhado pela derrota", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_sad",
@@ -37679,6 +37764,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a, d, role) => role === "target" ? `${a} capitulou e perdeu a guerra contra ${p}.` : `${p} sofreu dura derrota militar diante de ${a}.`
   },
   power_bloc_formed: {
+    labelZh: "组建国家集团", reasonZh: (p) => `${p}组建了新的国家集团。`,
     label: "fundou bloco de poder", badge: "Novo bloco", polarity: "neutral",
     trustDelta: 0, targetTrustDelta: 0, highImpact: true, immediateReaction: false, gazette: true,
     mood: null, stance: null, bubbleTone: "blue", dmMood: "idle",
@@ -37687,6 +37773,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p) => `${p} fundou um novo Bloco de Poder, redesenhando as esferas de influência.`
   },
   power_bloc_struggle_started: {
+    labelZh: "争夺集团领导权", reasonZh: (p, a) => `${p}开始与${a}争夺国家集团的领导权。`,
     label: "disputou liderança de bloco", badge: "Disputa de bloco", polarity: "negative",
     trustDelta: -24, targetTrustDelta: -20, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "desafiado na liderança do bloco", level: 5 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_threat",
@@ -37695,6 +37782,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} abriu disputa direta contra ${a} pela liderança do Bloco de Poder.`
   },
   power_bloc_struggle_ended: {
+    labelZh: "集团领导权之争结束", reasonZh: (p, a, d) => d === "player_won" ? `${p}在争夺中从${a}手中夺得集团领导权。` : `${a}在集团领导权之争中击败了${p}。`,
     label: "tomou liderança de bloco", badge: "Bloco tomado", polarity: "negative",
     trustDelta: -30, targetTrustDelta: -15, highImpact: true, immediateReaction: true, gazette: true,
     mood: { feel: "humilhado pela perda do bloco", level: 6 }, stance: "antagonize", bubbleTone: "red", dmMood: "ai_angry",
@@ -37703,6 +37791,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a, d) => d === "player_won" ? `${p} tomou de ${a} a liderança do Bloco de Poder.` : `${a} venceu ${p} e manteve a liderança do Bloco de Poder.`
   },
   invite_to_power_bloc: {
+    labelZh: "邀请加入国家集团", reasonZh: (p, a) => `${p}邀请${a}加入其国家集团。`,
     label: "convidou para bloco de poder", badge: "Convite de bloco", polarity: "positive",
     trustDelta: 10, targetTrustDelta: 8, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "interessado", level: 3 }, stance: null, bubbleTone: "gold", dmMood: "ai_happy",
@@ -37710,6 +37799,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   join_power_bloc: {
+    labelZh: "加入国家集团", reasonZh: (p, a) => `${p}加入了由${a}领导的国家集团。`,
     label: "ingressou em bloco de poder", badge: "Membro de bloco", polarity: "positive",
     trustDelta: 16, targetTrustDelta: 14, highImpact: true, immediateReaction: false, gazette: true,
     mood: { feel: "alinhado", level: 4 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37718,6 +37808,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} ingressou no Bloco de Poder liderado por ${a}.`
   },
   treaty_port: {
+    labelZh: "设立条约港", reasonZh: (p, a) => `${p}与${a}达成协议，设立了条约港。`,
     label: "obteve porto de tratado", badge: "Porto de tratado", polarity: "neutral",
     trustDelta: -6, targetTrustDelta: 10, highImpact: false, immediateReaction: false, gazette: true,
     mood: null, stance: null, bubbleTone: "parch", dmMood: "idle",
@@ -37726,6 +37817,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} firmou concessão de porto de tratado com ${a}.`
   },
   transfer_subject: {
+    labelZh: "移交附属国", reasonZh: (p, a) => `${p}与${a}达成协议，移交了对附属国的权利。`,
     label: "transferiu súdito", badge: "Transferência de súdito", polarity: "positive",
     trustDelta: 18, targetTrustDelta: -10, highImpact: true, immediateReaction: false, gazette: true,
     mood: { feel: "satisfeito", level: 4 }, stance: "befriend", bubbleTone: "gold", dmMood: "ai_happy",
@@ -37734,6 +37826,7 @@ const PLAYER_ACT_RULES = {
     gazetteText: (p, a) => `${p} e ${a} formalizaram transferência de suserania em tratado.`
   },
   fund_lobbies: {
+    labelZh: "资助游说团体", reasonZh: (p, a) => `${p}开始资助${a}境内支持${p}的游说团体。`,
     label: "financiou lobbies políticos", badge: "Financia lobbies", polarity: "positive",
     trustDelta: 10, targetTrustDelta: 6, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "gold", dmMood: "idle",
@@ -37741,6 +37834,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   break_fund_lobbies: {
+    labelZh: "停止资助游说团体", reasonZh: (p, a) => `${p}停止资助${a}境内的游说团体。`,
     label: "encerrou financiamento de lobbies", badge: "Fim de lobbies", polarity: "neutral",
     trustDelta: -4, targetTrustDelta: 0, highImpact: false, immediateReaction: false, gazette: false,
     mood: null, stance: null, bubbleTone: "parch", dmMood: "idle",
@@ -37748,6 +37842,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   break_support_separatism: {
+    labelZh: "停止支持分离主义", reasonZh: (p, a) => `${p}停止支持${a}境内的分离运动。`,
     label: "cessou apoio a separatistas", badge: "Cessou separatismo", polarity: "positive",
     trustDelta: 12, targetTrustDelta: 8, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "aliviado", level: 3 }, stance: null, bubbleTone: "gold", dmMood: "idle",
@@ -37755,6 +37850,7 @@ const PLAYER_ACT_RULES = {
     belief: null
   },
   subject_increase_autonomy: {
+    labelZh: "提升附属国自治权", reasonZh: (p, a) => `${p}相对于其宗主国${a}获得了更多自治权。`,
     label: "aumentou própria autonomia", badge: "Autonomia ampliada", polarity: "negative",
     trustDelta: -12, targetTrustDelta: 10, highImpact: false, immediateReaction: false, gazette: false,
     mood: { feel: "apreensivo", level: 3 }, stance: null, bubbleTone: "parch", dmMood: "ai_cold",
@@ -37846,7 +37942,9 @@ function onPlayerDiplomaticAction(ev, snapIn = null, countriesIn = []) {
 
   // Atos globais sem alvo único (ex.: player fundou bloco de poder ou venceu própria guerra civil)
   if ((actKind === "power_bloc_formed" || (actKind === "civil_war_won" && detail === "player_self")) && (!aiTag || aiTag === effPlayerTag)) {
-    const gTxt = isGameEn()
+    const gTxt = isGameZh()
+      ? (actKind === "power_bloc_formed" ? `${pName}组建了新的国家集团，改变了各方的势力范围。` : `${pName}赢得内战，巩固了政权。`)
+      : isGameEn()
       ? (actKind === "power_bloc_formed" ? `${pName} founded a new Power Bloc, reshaping spheres of influence.` : `${pName} won its civil war and consolidated the regime.`)
       : (actKind === "power_bloc_formed" ? `${pName} fundou um novo Bloco de Poder, redesenhando as esferas de influência.` : `${pName} venceu sua guerra civil interna e consolidou o regime.`);
     const observers = cList.filter(x => x && x.tag && x.tag !== effPlayerTag && !isDeadTag(x.tag)).slice(0, 4);
@@ -37897,7 +37995,7 @@ function onPlayerDiplomaticAction(ev, snapIn = null, countriesIn = []) {
           typeof getTreatyNegotiateRecoveryLoc === "function"
             ? getTreatyNegotiateRecoveryLoc()
             : (isGameEn() ? "Vic 3's Negotiate screen rejected that edit (vanilla AI math). Reply here in chat for new terms, then click Accept on the new letter" : "A tela Negociar do Vic 3 rejeitou a alteração (IA padrão). Responda aqui no chat por novos termos e clique Aceitar na nova carta"),
-          { kind: "info", val: isGameEn() ? "Negotiate in chat" : "Negocie no chat" }
+          { kind: "info", val: isGameZh() ? "在私聊中协商" : isGameEn() ? "Negotiate in chat" : "Negocie no chat" }
         );
         if (typeof qrPublish === "function" && typeof getQrRecoveryLoc === "function") {
           qrPublish(aiTag, getQrRecoveryLoc(), { proposalAware: true });
@@ -37965,18 +38063,20 @@ function onPlayerDiplomaticAction(ev, snapIn = null, countriesIn = []) {
   }
 
   // 3) Persiste em ag.playerActions + agentRemember
-  const shortText = `${rule.label}${detail && !["treaty", "treaty_article", "money_transfer", "play_switch", "revolution_switch", "saved_ally"].includes(detail) ? " (" + detail + ")" : ""} (${trustDelta >= 0 ? "+" : ""}${trustDelta} conf.)`;
+  const displayLabel = isGameZh() ? rule.labelZh : rule.label;
+  const displayText = isGameZh() ? rule.reasonZh(pName, aiName, detail, role) : reasonText;
+  const shortText = isGameZh() ? `${displayLabel}（信任 ${trustDelta >= 0 ? "+" : ""}${trustDelta}）` : `${rule.label}${detail && !["treaty", "treaty_article", "money_transfer", "play_switch", "revolution_switch", "saved_ally"].includes(detail) ? " (" + detail + ")" : ""} (${trustDelta >= 0 ? "+" : ""}${trustDelta} conf.)`;
   const record = {
     kind: actKind,
     detail,
     role,
-    label: rule.label,
-    badge: rule.badge || rule.label,
+    label: displayLabel,
+    badge: isGameZh() ? displayLabel : (rule.badge || rule.label),
     polarity: rule.polarity,
     trustDelta,
     highImpact: !!rule.highImpact,
     shortText,
-    text: reasonText,
+    text: displayText,
     gm,
     date: dateStr
   };
@@ -37985,7 +38085,7 @@ function onPlayerDiplomaticAction(ev, snapIn = null, countriesIn = []) {
 
   // 4) WorldFeed / Gazeta para atos grandes
   if (rule.gazette && typeof recordWorldEvent === "function") {
-    const gTxt = typeof rule.gazetteText === "function" ? rule.gazetteText(pName, aiName, detail, role) : reasonText;
+    const gTxt = isGameZh() ? displayText : typeof rule.gazetteText === "function" ? rule.gazetteText(pName, aiName, detail, role) : reasonText;
     try {
       recordWorldEvent({
         kind: "player_act",
@@ -38017,8 +38117,8 @@ function onPlayerDiplomaticAction(ev, snapIn = null, countriesIn = []) {
         role,
         polarity: rule.polarity,
         trustDelta,
-        label: rule.label,
-        summary: reasonText,
+        label: displayLabel,
+        summary: displayText,
         bubbleTone: rule.bubbleTone || (rule.polarity === "negative" ? "red" : "gold"),
         dmMood: rule.dmMood || (rule.polarity === "negative" ? "ai_angry" : "ai_happy"),
         warGratitudeCancelled,
@@ -39156,7 +39256,8 @@ function getCountryJournalEntries(tag, snap = null) {
     dedup.add(key);
     const inv = !!(item && typeof item === "object" && item.inv);
     const meta = Array.isArray(dict[key]) ? dict[key] : null;
-    const titulo = (meta && meta[0]) || key.replace(/^je_/, "").replace(/_/g, " ");
+    const vcTitle = s?.vcEnabled && vcJournalTitles[key]?.[isGameZh() ? 0 : 1];
+    const titulo = vcTitle || (meta && meta[0]) || key.replace(/^je_/, "").replace(/_/g, " ");
     const motivo = (meta && meta[1]) || "";
     const objetivo = (meta && meta[2]) || "";
     const risco = (meta && meta[3]) || "";
@@ -44943,11 +45044,18 @@ function markStoryShownConfirmed(seq, via = "PLAN_DONE") {
 }
 
 // Item 52D (v60 estilo vanilla): titulo 2-4 pal. (teto 5), desc 1-2 frases secas ~20-35 pal. (sem se aceitar/recusar), flavor cena 40-70 pal. com fala, opcoes 3-8 pal. na voz do governante
+const chineseWordSegmenter = new Intl.Segmenter("zh-CN", { granularity: "word" });
 function countWords(str) {
+  if (isGameZh()) return Array.from(chineseWordSegmenter.segment(String(str || ""))).filter(word => word.isWordLike).length;
   const m = String(str || "").trim().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu);
   return m ? m.length : 0;
 }
 function trimWordsClean(text, maxWords) {
+  if (isGameZh()) {
+    const source = String(text || "").trim();
+    const words = [...chineseWordSegmenter.segment(source)].filter(word => word.isWordLike);
+    return words.length > maxWords ? source.slice(0, words[maxWords].index).replace(/[，、；：\s]+$/u, "") : source;
+  }
   const words = String(text || "").trim().split(/\s+/).filter(Boolean);
   if (words.length <= maxWords) return words.join(" ");
   let cut = words.slice(0, maxWords);
@@ -44959,7 +45067,7 @@ function trimWordsClean(text, maxWords) {
 function trimStoryDesc(desc, maxSentences = STORY_LIMITS.descSentences, maxWords = STORY_LIMITS.descWords) {
   const clean = String(desc || "").replace(/\s+/g, " ").trim();
   if (!clean) return "";
-  const rawSents = (clean.match(/[^.!?…]+(?:[.!?…]+["”']?|$)/g) || [clean]).map(s => s.trim()).filter(Boolean);
+  const rawSents = (clean.match(/[^.!?…。！？]+(?:[.!?…。！？]+["”’」']?|$)/g) || [clean]).map(s => s.trim()).filter(Boolean);
   // Remove frases explicativas de consequencia mecanica ("Se aceitar...", "Se recusar...") se sobrar ao menos 1 frase factual
   const nonMech = rawSents.filter(s => !STORY_DESC_MECHANICAL_RE.test(s));
   const sents = nonMech.length ? nonMech : rawSents;
@@ -44982,7 +45090,7 @@ function trimStoryFlavor(flavor, maxChars = STORY_LIMITS.flavorChars, maxWords =
   let f = String(flavor || "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
   if (!f || (f.length <= maxChars && countWords(f) <= maxWords)) return f;
   // Tenta cortar em fronteira de frase completa respeitando maxWords e maxChars
-  const sents = (f.match(/[^.!?…]+(?:[.!?…]+["”']?|$)/g) || [f]).map(s => s.trim()).filter(Boolean);
+  const sents = (f.match(/[^.!?…。！？]+(?:[.!?…。！？]+["”’」']?|$)/g) || [f]).map(s => s.trim()).filter(Boolean);
   let out = "";
   let wCount = 0;
   for (const s of sents) {
@@ -45922,11 +46030,11 @@ async function runDeferredPromiseRetry(ctx) {
                 fromTag: c.tag,
                 fromName: c.name,
                 article: trXchBg.key,
-                articleLabel: _enP ? `Deal: ${_gLblP} ↔ ${_tLblP}` : trXchBg.label,
+                articleLabel: isGameZh() ? `交换：${_gLblP} ↔ ${_tLblP}` : _enP ? `Deal: ${_gLblP} ↔ ${_tLblP}` : trXchBg.label,
                 cmd: xCmds.join("; "),
-                label: _enP ? `${_gLblP} ↔ ${_tLblP} (${c.name} gives ${_gLblP} ↔ you give ${_tLblP}), 5 years` : `${trXchBg.label} (${c.name} dá ${trXchBg.giveArt.label} ↔ você dá ${trXchBg.getArt.label}), 5 anos`,
+                label: isGameZh() ? `${c.name}提供${_gLblP}，你提供${_tLblP}，为期 5 年` : _enP ? `${_gLblP} ↔ ${_tLblP} (${c.name} gives ${_gLblP} ↔ you give ${_tLblP}), 5 years` : `${trXchBg.label} (${c.name} dá ${trXchBg.giveArt.label} ↔ você dá ${trXchBg.getArt.label}), 5 anos`,
                 title: (typeof gameLoc11 === "function" && gameLoc11("proposesTrade", { name: c.name })) || (_enP ? `${c.name} proposes a trade deal` : `${c.name} propõe troca`),
-                desc: xchApplyTerms(_enP ? `${c.name} grants ${_gLblP}; you grant ${_tLblP}. Duration: 5 years.` : `${c.name} dá ${trXchBg.giveArt.label}; você dá ${trXchBg.getArt.label}. Duração: 5 anos.`),
+                desc: xchApplyTerms(isGameZh() ? `${c.name}提供${_gLblP}，你提供${_tLblP}。条约有效期为 5 年。` : _enP ? `${c.name} grants ${_gLblP}; you grant ${_tLblP}. Duration: 5 years.` : `${c.name} dá ${trXchBg.giveArt.label}; você dá ${trXchBg.getArt.label}. Duração: 5 anos.`),
                 pendingTprop: true,
                 tpropEv: trXchBg.evId
               });
@@ -45996,7 +46104,7 @@ async function runDeferredPromiseRetry(ctx) {
         const cleanTitle = lobbyClean(retryRes.event.title, 80).replace(/[«»"“”]/g, "");
         if (pub === "shown") {
           notesBg.push(`enviou o evento "${cleanTitle}" para você`);
-          dmPush(c.tag, "SYS", isGameEn() ? "Sent you a diplomatic event" : "Enviou um evento diplomático para você", { kind: "plan", val: cleanTitle });
+          dmPush(c.tag, "SYS", isGameZh() ? "已向你发送外交事件" : isGameEn() ? "Sent you a diplomatic event" : "Enviou um evento diplomático para você", { kind: "plan", val: cleanTitle });
         }
         agentRemember(c.tag, `mandei ao jogador o evento "${retryRes.event.title}"`);
         outcome = `event:${pub}`;
@@ -47995,8 +48103,8 @@ function executeAgentTool(name, args, env) {
     ];
     const activeLawLabelsNorm = new Set(((c.laws || []).map(l => String(l || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim())));
     const curatedLaws = lawOk
-      ? PRIORITY_MODERN_LAWS.filter(k => {
-          if (!(AGENT_LEVERS.law && AGENT_LEVERS.law[k])) return false;
+      ? [...availableVcLaws(c.tag, snap), ...PRIORITY_MODERN_LAWS].filter(k => {
+          if (!diplomacyLawEvent(k, c.tag, true, snap)) return false;
           const lbl = typeof labelPt === "function" ? String(labelPt("law", k) || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() : "";
           return !lbl || !activeLawLabelsNorm.has(lbl);
         }).slice(0, 22)
@@ -48385,7 +48493,7 @@ function validateAgentDraftInLoop(parsed, c, menu, agState, playerTag, allowPubl
     if (nat.subsidize && !(AI_GOV_INDEX && AI_GOV_INDEX.subsidize && AI_GOV_INDEX.subsidize[nat.subsidize])) {
       errs.push(`national.subsidize="${nat.subsidize}" inválida. Válidas: ${Object.keys((AI_GOV_INDEX && AI_GOV_INDEX.subsidize) || {}).join(", ")}.`);
     }
-    if (nat.law && !(AGENT_LEVERS && AGENT_LEVERS.law && AGENT_LEVERS.law[nat.law])) {
+    if (nat.law && !diplomacyLawEvent(nat.law, c.tag, true, snap)) {
       errs.push(`national.law="${nat.law}" NÃO existe. Use uma lei retornada por ver_governo.law_liberado.`);
     }
     if (nat.tax && !(AGENT_LEVERS && AGENT_LEVERS.tax && AGENT_LEVERS.tax[nat.tax])) {
@@ -49595,7 +49703,7 @@ function resolveGroupInviteChoice(groupId, choice, snap, countries, playerTag) {
   const rivalTag = inv.rivalTag || pickLeakRivalForGroup(group, snap, countries, playerTag);
   const rivalName = rivalTag ? groupNameForTag(rivalTag, snap, countries) : "o rival";
   const memList = (group.members || []).filter(t => t !== playerTag);
-  const memNames = memList.map(t => groupNameForTag(t, snap, countries)).join(" e ");
+  const memNames = memList.map(t => groupNameForTag(t, snap, countries)).join(isGameZh() ? "、" : " e ");
 
   if (rivalTag) {
     agentAdjustTrust(rivalTag, playerTag, +20, `vazou o conselho secreto "${group.name}" (${memList.join("+")})`, { date: dateStr });
@@ -49637,11 +49745,11 @@ function resolveGroupInviteChoice(groupId, choice, snap, countries, playerTag) {
             fromTag: rivalTag,
             fromName: rivalName,
             article: xch.key,
-            articleLabel: _enP ? `Deal: ${_gLblP} ↔ ${_tLblP}` : xch.label,
+            articleLabel: isGameZh() ? `交换：${_gLblP} ↔ ${_tLblP}` : _enP ? `Deal: ${_gLblP} ↔ ${_tLblP}` : xch.label,
             cmd: xCmds.join("; "),
-            label: _enP ? `Leak reward — ${_gLblP} ↔ ${_tLblP} (${rivalName} gives ${_gLblP} ↔ you give ${_tLblP}), 5 years` : `Recompensa por vazamento — ${xch.label} (${rivalName} dá ${xch.giveArt.label} ↔ você dá ${xch.getArt.label}), 5 anos`,
+            label: isGameZh() ? `情报回报：${rivalName}提供${_gLblP}，你提供${_tLblP}，为期 5 年` : _enP ? `Leak reward — ${_gLblP} ↔ ${_tLblP} (${rivalName} gives ${_gLblP} ↔ you give ${_tLblP}), 5 years` : `Recompensa por vazamento — ${xch.label} (${rivalName} dá ${xch.giveArt.label} ↔ você dá ${xch.getArt.label}), 5 anos`,
             title: (typeof gameLoc11 === "function" && gameLoc11("proposesReward", { name: rivalName })) || (_enP ? `${rivalName} proposes a deal (reward)` : `${rivalName} propõe troca (recompensa)`),
-            desc: xchApplyTerms(_enP ? `In recognition of leaking "${group.name}", ${rivalName} offers ${_gLblP} in exchange for ${_tLblP}. Duration: 5 years.` : `Em reconhecimento ao vazamento de "${group.name}", ${rivalName} oferece ${xch.giveArt.label} em troca de ${xch.getArt.label}. Duração: 5 anos.`),
+            desc: xchApplyTerms(isGameZh() ? `作为你披露「${group.name}」的回报，${rivalName}愿以${_gLblP}换取${_tLblP}，为期 5 年。` : _enP ? `In recognition of leaking "${group.name}", ${rivalName} offers ${_gLblP} in exchange for ${_tLblP}. Duration: 5 years.` : `Em reconhecimento ao vazamento de "${group.name}", ${rivalName} oferece ${xch.giveArt.label} em troca de ${xch.getArt.label}. Duração: 5 anos.`),
             pendingTprop: true,
             tpropEv: xch.evId
           });
@@ -50303,11 +50411,11 @@ function voteAndExecuteGroupPlay(group, voterTag, vote, snap, countries, playerT
           fromTag: mTag,
           fromName: mName,
           article: built.exchange.key,
-          articleLabel: _enP ? `Deal: ${_gLblP} ↔ ${_tLblP}` : built.exchange.label,
+          articleLabel: isGameZh() ? `交换：${_gLblP} ↔ ${_tLblP}` : _enP ? `Deal: ${_gLblP} ↔ ${_tLblP}` : built.exchange.label,
           cmd: built.cmds.join("; "),
-          label: _enP ? `[Council ${group.name}] ${_gLblP} ↔ ${_tLblP}, 5 years` : `[Conselho ${group.name}] ${built.exchange.label}, 5 anos`,
+          label: isGameZh() ? `「${group.name}」议会：${_gLblP} ↔ ${_tLblP}，为期 5 年` : _enP ? `[Council ${group.name}] ${_gLblP} ↔ ${_tLblP}, 5 years` : `[Conselho ${group.name}] ${built.exchange.label}, 5 anos`,
           title: (typeof gameLoc11 === "function" && gameLoc11("proposesCouncil", { name: mName })) || (_enP ? `${mName} proposes a council deal` : `${mName} propõe troca do conselho`),
-          desc: _enP ? `Joint decision of "${group.name}": ${mName} offers ${_gLblP} ↔ you grant ${_tLblP}.` : `Decisão conjunta de "${group.name}": ${mName} oferece ${built.exchange.giveArt.label} ↔ você dá ${built.exchange.getArt.label}.`,
+          desc: isGameZh() ? `「${group.name}」议会共同决定：${mName}提供${_gLblP}，你提供${_tLblP}。` : _enP ? `Joint decision of "${group.name}": ${mName} offers ${_gLblP} ↔ you grant ${_tLblP}.` : `Decisão conjunta de "${group.name}": ${mName} oferece ${built.exchange.giveArt.label} ↔ você dá ${built.exchange.getArt.label}.`,
           pendingTprop: true,
           tpropEv: built.exchange.evId
         });
@@ -51124,7 +51232,7 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
       councilState.plans.push({ id, name: lobbyClean(p.name || id).slice(0, 80), leader: c.tag, members: [c.tag], invited, target, stages: stages.length ? stages : ["preparar o terreno", "agir", "golpe final"], stage: 1, status: "active", born: miNow, lastAdvance: miNow, leaked: false });
       agentRemember(c.tag, `criei o plano "${p.name || id}" contra ${target}`);
       if (invited.length) {
-        const rumor = isGameEn() ? `Diplomats note private talks between ${[c.name, ...invited.map(t => (countries.find(x => x.tag === t) || {}).name || t)].join(" and ")}.` : `Diplomatas notam conversas reservadas entre ${[c.name, ...invited.map(t => (countries.find(x => x.tag === t) || {}).name || t)].join(" e ")}.`;
+        const rumor = isGameZh() ? `据外交官透露，${[c.name, ...invited.map(t => (countries.find(x => x.tag === t) || {}).name || t)].join("、")}正在举行秘密会谈。` : isGameEn() ? `Diplomats note private talks between ${[c.name, ...invited.map(t => (countries.find(x => x.tag === t) || {}).name || t)].join(" and ")}.` : `Diplomatas notam conversas reservadas entre ${[c.name, ...invited.map(t => (countries.find(x => x.tag === t) || {}).name || t)].join(" e ")}.`;
         notes.push(rumor);
         recordWorldEvent({ kind: "plan_rumor", actor: c.tag, actorName: c.name, target: invited[0], text: rumor, isRumor: true });
       }
@@ -51134,7 +51242,7 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
       if (plan.members.length >= 2 && miR - (councilState.lastRumorMonth ?? -99) >= 2) {
         councilState.lastRumorMonth = miR;
         const leaderName = (countries.find(x => x.tag === plan.leader) || {}).name || plan.leader;
-        const rumor = isGameEn() ? `Rumors: ambassadors of ${leaderName} and ${c.name} have been meeting behind closed doors.` : `Rumores: embaixadores de ${leaderName} e ${c.name} têm se reunido a portas fechadas em tom urgente.`;
+        const rumor = isGameZh() ? `据传，${leaderName}与${c.name}的使节近来一直在闭门磋商。` : isGameEn() ? `Rumors: ambassadors of ${leaderName} and ${c.name} have been meeting behind closed doors.` : `Rumores: embaixadores de ${leaderName} e ${c.name} têm se reunido a portas fechadas em tom urgente.`;
         notes.push(rumor);
         recordWorldEvent({ kind: "plan_rumor", actor: plan.leader, actorName: leaderName, target: c.tag, targetName: c.name, text: rumor, isRumor: true });
         // [FRENTE:vazamentos] plano multi-membros vaza como conhecimento estratégico real
@@ -51148,8 +51256,8 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
       if (plan.stage >= 2 && miR - (councilState.lastRumorMonth ?? -99) >= 2) {
         councilState.lastRumorMonth = miR;
         const allies = plan.members.filter(t => t !== c.tag).map(t => (countries.find(x => x.tag === t) || {}).name || t);
-        const tail = plan.target === playerTag ? (isGameEn() ? " — and your country's name is circulating behind closed doors" : " — e o nome do seu país circula nos bastidores") : "";
-        const rumor = isGameEn() ? `Rumors: chanceries report unusual diplomatic activity involving ${c.name}${allies.length ? " and " + allies.join(", ") : ""}${tail}.` : `Rumores: chancelarias relatam movimentação diplomática incomum envolvendo ${c.name}${allies.length ? " e " + allies.join(", ") : ""}${tail}.`;
+        const tail = plan.target === playerTag ? (isGameZh() ? "，你的国家也在密谈中被提及" : isGameEn() ? " — and your country's name is circulating behind closed doors" : " — e o nome do seu país circula nos bastidores") : "";
+        const rumor = isGameZh() ? `据外交界消息，${[c.name, ...allies].join("、")}出现了异常外交动向${tail}。` : isGameEn() ? `Rumors: chanceries report unusual diplomatic activity involving ${c.name}${allies.length ? " and " + allies.join(", ") : ""}${tail}.` : `Rumores: chancelarias relatam movimentação diplomática incomum envolvendo ${c.name}${allies.length ? " e " + allies.join(", ") : ""}${tail}.`;
         notes.push(rumor);
         recordWorldEvent({ kind: "plan_rumor", actor: c.tag, actorName: c.name, target: plan.target, text: rumor, isRumor: true });
         // [FRENTE:vazamentos] avanço de plano secreto vaza como conhecimento estratégico real
@@ -51162,9 +51270,9 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
       if (p.op === "betray") {
         plan.leaked = true;
         if (plan.target !== playerTag || isPlayerConversingWith(a, miNow)) {
-          agentSend(c.tag, plan.target === playerTag ? "PLAYER" : plan.target, isGameEn() ? `${plan.members.join(" and ")} are plotting "${plan.name}" against you. Consider yourself warned.` : `${plan.members.join(" e ")} estão tramando "${plan.name}" contra você. Fica a dica.`, playerTag);
+          agentSend(c.tag, plan.target === playerTag ? "PLAYER" : plan.target, isGameZh() ? `${plan.members.join("、")}正密谋以「${plan.name}」对付你，请早做准备。` : isGameEn() ? `${plan.members.join(" and ")} are plotting "${plan.name}" against you. Consider yourself warned.` : `${plan.members.join(" e ")} estão tramando "${plan.name}" contra você. Fica a dica.`, playerTag);
         }
-        const bTxt = isGameEn() ? `Betrayal: ${c.name} abandoned a secret pact and exposed its former partners.` : `Traição: ${c.name} abandonou um acordo secreto e entregou os antigos parceiros.`;
+        const bTxt = isGameZh() ? `背盟：${c.name}退出了秘密协定，并公开揭露了昔日伙伴。` : isGameEn() ? `Betrayal: ${c.name} abandoned a secret pact and exposed its former partners.` : `Traição: ${c.name} abandonou um acordo secreto e entregou os antigos parceiros.`;
         notes.push(bTxt);
         recordWorldEvent({ kind: "betray", actor: c.tag, actorName: c.name, target: plan.target, text: bTxt, isRumor: false });
       }
@@ -51504,12 +51612,12 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
         a.lastStory = mi;
         turnRec.dispatch = buildMindDispatch(evCandidate, "pending_plan_done", "enfileirado para o jogo", dynamicFields.storyLast);
         notes.push(`${c.name} enviou o evento "${evTtl}" para você`);
-        dmPush(c.tag, "SYS", isGameEn() ? `Dispatch "${evTtl}" sent (open the event on screen)` : `Documento "${evTtl}" enviado (abra o evento na tela)`, { kind: "plan", val: evTtl });
+        dmPush(c.tag, "SYS", isGameZh() ? `外交公文「${evTtl}」已送达，可打开屏幕上的事件查看。` : isGameEn() ? `Dispatch "${evTtl}" sent (open the event on screen)` : `Documento "${evTtl}" enviado (abra o evento na tela)`, { kind: "plan", val: evTtl });
         agentRemember(c.tag, `mandei ao jogador o evento "${evCandidate.title}"`);
       } else if (pub === "queued") {
         a.lastStory = mi;
         turnRec.dispatch = buildMindDispatch(evCandidate, "queued", "outro evento aberto no momento", null);
-        dmPush(c.tag, "SYS", isGameEn() ? `Dispatch "${evTtl}" queued — close the open event on screen to receive it` : `Documento "${evTtl}" na fila — feche o evento aberto na tela para recebê-lo`, { kind: "plan", val: isGameEn() ? "Queued" : "Na fila" });
+        dmPush(c.tag, "SYS", isGameZh() ? `外交公文「${evTtl}」正在等候送达。关闭当前事件后即可接收。` : isGameEn() ? `Dispatch "${evTtl}" queued — close the open event on screen to receive it` : `Documento "${evTtl}" na fila — feche o evento aberto na tela para recebê-lo`, { kind: "plan", val: isGameZh() ? "等待送达" : isGameEn() ? "Queued" : "Na fila" });
         agentRemember(c.tag, `meu evento "${evCandidate.title}" entrou na fila (outro evento aberto no momento)`);
       } else {
         const rejWhy = storyPublish.lastRejectReason || "evento duplicado ou sem opções válidas";
@@ -51607,11 +51715,11 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
               fromTag: c.tag,
               fromName: c.name,
               article: xch.key,
-              articleLabel: _enP ? `Deal: ${_gLblP} ↔ ${_tLblP}` : xch.label,
+              articleLabel: isGameZh() ? `交换：${_gLblP} ↔ ${_tLblP}` : _enP ? `Deal: ${_gLblP} ↔ ${_tLblP}` : xch.label,
               cmd: xCmds.join("; "),
-              label: _enP ? `${_gLblP} ↔ ${_tLblP} (${c.name} gives ${_gLblP} ↔ you give ${_tLblP}), 5 years` : `${xch.label} (${c.name} dá ${xch.giveArt.label} ↔ você dá ${xch.getArt.label}), 5 anos`,
+              label: isGameZh() ? `${c.name}提供${_gLblP}，你提供${_tLblP}，为期 5 年` : _enP ? `${_gLblP} ↔ ${_tLblP} (${c.name} gives ${_gLblP} ↔ you give ${_tLblP}), 5 years` : `${xch.label} (${c.name} dá ${xch.giveArt.label} ↔ você dá ${xch.getArt.label}), 5 anos`,
               title: (typeof gameLoc11 === "function" && gameLoc11("proposesTrade", { name: c.name })) || (_enP ? `${c.name} proposes a trade deal` : `${c.name} propõe troca`),
-              desc: xchApplyTerms(_enP ? `${c.name} grants ${_gLblP}. You grant ${_tLblP}. Duration: 5 years. Breaking early costs relations and infamy.` : `${c.name} concede ${xch.giveArt.label}. Você concede ${xch.getArt.label}. Duração: 5 anos. Romper antes do prazo custa relações e infâmia.`),
+              desc: xchApplyTerms(isGameZh() ? `${c.name}提供${_gLblP}，你提供${_tLblP}。条约有效期为 5 年，提前解约会损害关系并增加恶名。` : _enP ? `${c.name} grants ${_gLblP}. You grant ${_tLblP}. Duration: 5 years. Breaking early costs relations and infamy.` : `${c.name} concede ${xch.giveArt.label}. Você concede ${xch.getArt.label}. Duração: 5 anos. Romper antes do prazo custa relações e infâmia.`),
               pendingTprop: true,
               tpropEv: xch.evId
             });
@@ -51666,11 +51774,11 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
               agentGet(other).treaties = (agentGet(other).treaties || []).concat([`${fullLbl} com ${c.name}`]).slice(-10);
               agentRemember(c.tag, `assinei ${fullLbl} com ${nm(other)}`);
               agentRemember(other, `${c.name} aceitou troca: ${fullLbl}`);
-              const trTxt = isGameEn() ? `${nm(offer.from)} and ${c.name} signed an exchange treaty: ${treatyLabelLoc(offer.give)} ↔ ${treatyLabelLoc(offer.get)}.` : `${nm(offer.from)} e ${c.name} assinaram um tratado de troca: ${gLbl} ↔ ${tLbl}.`;
+              const trTxt = isGameZh() ? `${nm(offer.from)}与${c.name}签订了交换条约：${treatyLabelLoc(offer.give)} ↔ ${treatyLabelLoc(offer.get)}。` : isGameEn() ? `${nm(offer.from)} and ${c.name} signed an exchange treaty: ${treatyLabelLoc(offer.give)} ↔ ${treatyLabelLoc(offer.get)}.` : `${nm(offer.from)} e ${c.name} assinaram um tratado de troca: ${gLbl} ↔ ${tLbl}.`;
               notes.push(trTxt);
               recordWorldEvent({ kind: "ai_treaty", actor: offer.from, actorName: nm(offer.from), target: c.tag, targetName: c.name, text: trTxt, isRumor: false });
-              dynamicFields.notifTreatyTitle = isGameEn() ? `Treaty: ${nm(offer.from)} & ${c.name}` : `Tratado: ${nm(offer.from)} e ${c.name}`;
-              dynamicFields.notifTreatyDesc = isGameEn() ? `${nm(offer.from)} grants ${treatyLabelLoc(offer.give)}; ${c.name} grants ${treatyLabelLoc(offer.get)}.` : `${nm(offer.from)} dá ${gLbl}; ${c.name} dá ${tLbl}.`;
+              dynamicFields.notifTreatyTitle = isGameZh() ? `条约：${nm(offer.from)}与${c.name}` : isGameEn() ? `Treaty: ${nm(offer.from)} & ${c.name}` : `Tratado: ${nm(offer.from)} e ${c.name}`;
+              dynamicFields.notifTreatyDesc = isGameZh() ? `${nm(offer.from)}提供${treatyLabelLoc(offer.give)}，${c.name}提供${treatyLabelLoc(offer.get)}。` : isGameEn() ? `${nm(offer.from)} grants ${treatyLabelLoc(offer.give)}; ${c.name} grants ${treatyLabelLoc(offer.get)}.` : `${nm(offer.from)} dá ${gLbl}; ${c.name} dá ${tLbl}.`;
               planEnqueue(["event ai_notif.4"]);
             } else {
               agentGet(other).inbox.push({ from: c.tag, text: `(recusou sua proposta de troca: ${fullLbl})` });
@@ -51704,11 +51812,11 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
         agentGet(other).treaties = (agentGet(other).treaties || []).concat([`${fullLbl} com ${c.name}`]).slice(-10);
         agentRemember(c.tag, `assinei ${fullLbl} com ${nm(other)}`);
         agentRemember(other, `${c.name} aceitou troca: ${fullLbl}`);
-        const trTxt = isGameEn() ? `${nm(pendingXchFallback.from)} and ${c.name} signed an exchange treaty: ${treatyLabelLoc(pendingXchFallback.give)} ↔ ${treatyLabelLoc(pendingXchFallback.get)}.` : `${nm(pendingXchFallback.from)} e ${c.name} assinaram um tratado de troca: ${gLbl} ↔ ${tLbl}.`;
+        const trTxt = isGameZh() ? `${nm(pendingXchFallback.from)}与${c.name}签订了交换条约：${treatyLabelLoc(pendingXchFallback.give)} ↔ ${treatyLabelLoc(pendingXchFallback.get)}。` : isGameEn() ? `${nm(pendingXchFallback.from)} and ${c.name} signed an exchange treaty: ${treatyLabelLoc(pendingXchFallback.give)} ↔ ${treatyLabelLoc(pendingXchFallback.get)}.` : `${nm(pendingXchFallback.from)} e ${c.name} assinaram um tratado de troca: ${gLbl} ↔ ${tLbl}.`;
         notes.push(trTxt);
         recordWorldEvent({ kind: "ai_treaty", actor: pendingXchFallback.from, actorName: nm(pendingXchFallback.from), target: c.tag, targetName: c.name, text: trTxt, isRumor: false });
-        dynamicFields.notifTreatyTitle = isGameEn() ? `Treaty: ${nm(pendingXchFallback.from)} & ${c.name}` : `Tratado: ${nm(pendingXchFallback.from)} e ${c.name}`;
-        dynamicFields.notifTreatyDesc = isGameEn() ? `${nm(pendingXchFallback.from)} grants ${treatyLabelLoc(pendingXchFallback.give)}; ${c.name} grants ${treatyLabelLoc(pendingXchFallback.get)}.` : `${nm(pendingXchFallback.from)} dá ${gLbl}; ${c.name} dá ${tLbl}.`;
+        dynamicFields.notifTreatyTitle = isGameZh() ? `条约：${nm(pendingXchFallback.from)}与${c.name}` : isGameEn() ? `Treaty: ${nm(pendingXchFallback.from)} & ${c.name}` : `Tratado: ${nm(pendingXchFallback.from)} e ${c.name}`;
+        dynamicFields.notifTreatyDesc = isGameZh() ? `${nm(pendingXchFallback.from)}提供${treatyLabelLoc(pendingXchFallback.give)}，${c.name}提供${treatyLabelLoc(pendingXchFallback.get)}。` : isGameEn() ? `${nm(pendingXchFallback.from)} grants ${treatyLabelLoc(pendingXchFallback.give)}; ${c.name} grants ${treatyLabelLoc(pendingXchFallback.get)}.` : `${nm(pendingXchFallback.from)} dá ${gLbl}; ${c.name} dá ${tLbl}.`;
         planEnqueue(["event ai_notif.4"]);
       } else {
         agentGet(other).inbox.push({ from: c.tag, text: `(recusou sua proposta de troca: ${fullLbl})` });
@@ -51821,11 +51929,11 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
               a.treaties = (a.treaties || []).concat([txt]).slice(-10);
               agentGet(other).treaties = (agentGet(other).treaties || []).concat([`${art.label} com ${c.name}`]).slice(-10);
               agentRemember(c.tag, `assinei ${txt}`); agentRemember(other, `${c.name} aceitou: ${art.label}`);
-              const trTxt = isGameEn() ? `${c.name} and ${nm(other)} signed a treaty: ${treatyLabelLoc(tr.article)}.` : `${c.name} e ${nm(other)} assinaram um tratado: ${art.label}.`;
+              const trTxt = isGameZh() ? `${c.name}与${nm(other)}签订条约：${treatyLabelLoc(tr.article)}。` : isGameEn() ? `${c.name} and ${nm(other)} signed a treaty: ${treatyLabelLoc(tr.article)}.` : `${c.name} e ${nm(other)} assinaram um tratado: ${art.label}.`;
               notes.push(trTxt);
               recordWorldEvent({ kind: "ai_treaty", actor: c.tag, actorName: c.name, target: other, targetName: nm(other), text: trTxt, isRumor: false });
-              dynamicFields.notifTreatyTitle = isGameEn() ? `Treaty: ${c.name} & ${nm(other)}` : `Tratado: ${c.name} e ${nm(other)}`;
-              dynamicFields.notifTreatyDesc = isGameEn() ? `${c.name} and ${nm(other)} signed: ${treatyLabelLoc(tr.article)} (5 years).` : `${c.name} e ${nm(other)} firmaram: ${art.label} (5 anos).`;
+              dynamicFields.notifTreatyTitle = isGameZh() ? `条约：${c.name}与${nm(other)}` : isGameEn() ? `Treaty: ${c.name} & ${nm(other)}` : `Tratado: ${c.name} e ${nm(other)}`;
+              dynamicFields.notifTreatyDesc = isGameZh() ? `${c.name}与${nm(other)}签署了「${treatyLabelLoc(tr.article)}」，有效期为 5 年。` : isGameEn() ? `${c.name} and ${nm(other)} signed: ${treatyLabelLoc(tr.article)} (5 years).` : `${c.name} e ${nm(other)} firmaram: ${art.label} (5 anos).`;
               planEnqueue(["event ai_notif.4"]);
               if (["alliance", "defensive_pact", "guarantee_independence", "join_power_bloc"].includes(tr.article) && typeof maybeLeakDiplomaticIntel === "function") {
                 try { maybeLeakDiplomaticIntel("gp_treaty", { actor: c.tag, target: other, article: tr.article, label: art.label }, snap, countries, playerTag); } catch {}
@@ -51873,8 +51981,8 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
       councilState.activeJe[baseKind] = c.tag;
       councilState.lastJeMonth = mi;
       a.lastJe = mi;
-      dynamicFields.notifAlertTitle = `${c.name}: ${ttl || (isGameEn() ? "New Journal mission" : "Nova missão no Diário")}`;
-      dynamicFields.notifAlertDesc = dsc || (isGameEn() ? "Check the diplomatic Journal before the deadline expires." : "Verifique o Diário diplomático antes que o prazo expire.");
+      dynamicFields.notifAlertTitle = `${c.name}: ${ttl || (isGameZh() ? "新的日志条目" : isGameEn() ? "New Journal mission" : "Nova missão no Diário")}`;
+      dynamicFields.notifAlertDesc = dsc || (isGameZh() ? "请在期限届满前查看外交日志。" : isGameEn() ? "Check the diplomatic Journal before the deadline expires." : "Verifique o Diário diplomático antes que o prazo expire.");
       planEnqueue([`event ai_sel.${me}`, `event ai_je.${jeEv}`, "event ai_notif.3"]);
       agentRemember(c.tag, `abri missão no Diário do jogador: ${ttl || je.kind}`);
     } else {
@@ -51937,7 +52045,7 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
         trackAct("convocar conscritos + mobilização total", [`event ai_sel.${me}`, `event ai_gov.${AI_GOV_INDEX.conscript}`], "national");
         a.conscriptAt = mi; a.mobilizeAt = mi; govUsed += 1;
         agentRemember(c.tag, `convoquei conscritos e mobilizei totalmente o exército`);
-        const mTxt = isGameEn() ? `Rumors: ${c.name} mobilized mass conscripts for the war effort.` : `Rumores: ${c.name} convocou conscritos em massa para o esforço de guerra.`;
+        const mTxt = isGameZh() ? `据传，${c.name}已为战争大规模征召民兵。` : isGameEn() ? `Rumors: ${c.name} mobilized mass conscripts for the war effort.` : `Rumores: ${c.name} convocou conscritos em massa para o esforço de guerra.`;
         notes.push(mTxt);
         recordWorldEvent({ kind: "mobilize", actor: c.tag, actorName: c.name, text: mTxt, isRumor: false });
       }
@@ -51949,7 +52057,7 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
         trackAct("mobilizar forças armadas", [`event ai_sel.${me}`, `event ai_gov.${AI_GOV_INDEX.mobilize}`], "national");
         a.mobilizeAt = mi; govUsed += 1;
         agentRemember(c.tag, `mobilizei as forças armadas`);
-        const mTxt = isGameEn() ? `Rumors: ${c.name} began mobilizing its armies.` : `Rumores: ${c.name} começou a mobilizar seus exércitos.`;
+        const mTxt = isGameZh() ? `据传，${c.name}已开始动员陆军。` : isGameEn() ? `Rumors: ${c.name} began mobilizing its armies.` : `Rumores: ${c.name} começou a mobilizar seus exércitos.`;
         notes.push(mTxt);
         recordWorldEvent({ kind: "mobilize", actor: c.tag, actorName: c.name, text: mTxt, isRumor: true });
       }
@@ -51967,13 +52075,13 @@ async function agentTurn(c, snap, countries, playerTag, reason, budget, fast, tu
     // 2) Reforma estrutural de Lei (nat.law)
     if (nat.law) {
       if (govUsed >= 2) natSkip("law", "limite de 2 alavancas por turno");
-      else if (!AGENT_LEVERS.law[nat.law]) natSkip("law", `lei inválida (${nat.law})`);
+      else if (!diplomacyLawEvent(nat.law, c.tag, true, snap)) natSkip("law", `lei inválida (${nat.law})`);
       else if (mi - (a.lastLaw ?? -99) < 12) natSkip("law", `cooldown de 12 meses entre reformas (última no mês ${a.lastLaw})`);
       else {
-        trackAct(`reforma: ${labelPt("law", nat.law)}`, [`event ai_sel.${me}`, `event ai_lawa.${AGENT_LEVERS.law[nat.law]}`], "national");
+        trackAct(`reforma: ${labelPt("law", nat.law)}`, [`event ai_sel.${me}`, diplomacyLawEvent(nat.law, c.tag, true, snap)], "national");
         a.lastLaw = mi; govUsed += 1;
         agentRemember(c.tag, `implantei a lei ${nat.law}`);
-        const lTxt = isGameEn() ? `${c.name} enacted a reform: ${String(nat.law || "").replace(/^law_/, "").replace(/_/g, " ")}.` : `${c.name} aprovou uma reforma: ${labelPt("law", nat.law)}.`;
+        const lTxt = isGameZh() ? `${c.name}通过了一项改革：${bridgeGameLabelZh("law", nat.law)}。` : isGameEn() ? `${c.name} enacted a reform: ${String(nat.law || "").replace(/^law_/, "").replace(/_/g, " ")}.` : `${c.name} aprovou uma reforma: ${labelPt("law", nat.law)}.`;
         notes.push(lTxt);
         recordWorldEvent({ kind: "ai_law", actor: c.tag, actorName: c.name, text: lTxt, isRumor: false });
       }
@@ -53477,9 +53585,9 @@ async function runNationalTurn(c, snap, countries, playerTag, opts = {}) {
   } else if (nat.tariff && AI_GOV_INDEX.tariff[nat.tariff] && a.tariff !== nat.tariff && gm - (a.tariffAt ?? -999) >= 12) {
     a.tariff = nat.tariff; a.tariffAt = gm;
     applied = enq(`tarifa: ${nat.tariff}`, [`event ai_sel.${me}`, `event ai_gov.${AI_GOV_INDEX.tariff[nat.tariff]}`]);
-  } else if (nat.law && AGENT_LEVERS.law[nat.law] && gm - (a.lastLaw ?? -999) >= 12) {
+  } else if (nat.law && diplomacyLawEvent(nat.law, c.tag, true, snap) && gm - (a.lastLaw ?? -999) >= 12) {
     a.lastLaw = gm;
-    applied = enq(`reforma: ${labelPt("law", nat.law)}`, [`event ai_sel.${me}`, `event ai_lawa.${AGENT_LEVERS.law[nat.law]}`]);
+    applied = enq(`reforma: ${labelPt("law", nat.law)}`, [`event ai_sel.${me}`, diplomacyLawEvent(nat.law, c.tag, true, snap)]);
   } else if (nat.decree && AI_GOV_INDEX.decree[nat.decree] && a.lastDecree !== nat.decree && gm - (a.decreeAt ?? -999) >= 12) {
     a.decreeAt = gm; a.lastDecree = nat.decree;
     const decCmd = typeof resolveDecreeEventCmd === "function" ? resolveDecreeEventCmd(nat.decree) : `event ai_gov.${AI_GOV_INDEX.decree[nat.decree]}`; // [FRENTE:guerra]
@@ -53874,9 +53982,13 @@ async function runPlayerDm(tag, text, snap, countries, job) {
   const _ep = councilSessionEpoch;
   const playerTag = String(snap.tag || "").toUpperCase();
   if (isDeadTag(tag)) {
-    dmPush(tag, "PLAYER", text);
+    dmPush(tag, "PLAYER", text, { playerSend: true });
     dmPush(tag, "SYS", gameText("This country no longer exists on the map", "Esse país não existe mais no mapa", "该国已不复存在"), { kind: "info", val: gameText("Annexed", "Anexado", "已被吞并") });
     dmPublish(countries);
+    const failure = dmThread(tag).at(-1);
+    writeLiveDmGui({ tag, name: gameText("Bridge", "Ponte", "桥接"), seq: `dm_err_${Date.now()}`, mood: "idle",
+      aiText: failure.text, playerText: text, awaitSeq: job === awaitedPlayerJob ? job.awaitSeq : "" });
+    councilSave();
     return;
   }
   // B2: busca em countries, snap.neighbors, lobbyGps, gpCache e agentes/conversas ja conhecidos
@@ -53884,8 +53996,7 @@ async function runPlayerDm(tag, text, snap, countries, job) {
   if (c && !countries.some(x => x.tag === c.tag)) countries = countries.concat([c]);
   if (c) ensureDiploSlot(c, { pin: true });
   dmPush(tag, "PLAYER", text, { playerSend: true });
-  const cleanPlayerText = String(text).trim();
-  const playerPreview = lobbyClean(cleanPlayerText, 460);
+  const playerPreview = lobbyClean(text, 460);
   councilState.secretLog.push({ from: "PLAYER", to: tag, text: playerPreview, month: gmNow() });
   dmPublish(countries);
   writeDynamicYml();   // nao espera: a gravacao so sai com o jogo pausado, mas a IA ja pode pensar
@@ -53894,10 +54005,10 @@ async function runPlayerDm(tag, text, snap, countries, job) {
   agPlayerDm.inbox.push({ from: "PLAYER", text });
   agPlayerDm.waitingPlayer = false;
   agPlayerDm.lastPlayerWritten = gmNow();
-  const playerPromises = extractPromisesFromText(playerTag, tag, cleanPlayerText, "player_dm");
-  if (typeof noteIntelMentionInPlayerDm === "function") { try { noteIntelMentionInPlayerDm(tag, cleanPlayerText, snap, countries, playerTag); } catch {} } // [FRENTE:vazamentos]
-  if (typeof maybeRecordKingmakerNeutralityAccept === "function") { try { maybeRecordKingmakerNeutralityAccept(tag, cleanPlayerText, snap, countries, playerTag); } catch {} } // [FRENTE:kingmaker]
-  if (typeof parsePlayerRedLineDeclaration === "function") { try { parsePlayerRedLineDeclaration(tag, cleanPlayerText, snap, countries, playerTag); } catch {} } // [FRENTE:red_lines]
+  const playerPromises = extractPromisesFromText(playerTag, tag, text, "player_dm");
+  if (typeof noteIntelMentionInPlayerDm === "function") { try { noteIntelMentionInPlayerDm(tag, text, snap, countries, playerTag); } catch {} } // [FRENTE:vazamentos]
+  if (typeof maybeRecordKingmakerNeutralityAccept === "function") { try { maybeRecordKingmakerNeutralityAccept(tag, text, snap, countries, playerTag); } catch {} } // [FRENTE:kingmaker]
+  if (typeof parsePlayerRedLineDeclaration === "function") { try { parsePlayerRedLineDeclaration(tag, text, snap, countries, playerTag); } catch {} } // [FRENTE:red_lines]
   for (const pp of playerPromises) {
     agentRemember(tag, `o jogador (${playerTag}) prometeu: “${pp.summary}” (prazo mês #${pp.dueMonth})`);
   }
@@ -53919,7 +54030,7 @@ async function runPlayerDm(tag, text, snap, countries, job) {
     meta: firstMeta
   };
   if (typeof writeLiveDmStageGui === "function") writeLiveDmStageGui({ tag, stageText: (typeof gameLoc11 === "function" && gameLoc11("readingMsg")) || (isGameEn() ? "Reading your message..." : "Lendo sua mensagem...") });
-  const dmReason = "o jogador humano te mandou mensagem privada: SEMPRE responda a ele (to: PLAYER), mesmo que seja só uma frase curta de cortesia. Se você concordar ou propuser tratado/tarifa/comércio/aliança/pacto/embaixada/investimento/subsídio, PREENCHA também o campo treaty (op:\"propose\", with:\"PLAYER\", article em AGENT_TREATIES, ex.: trade_privilege, no_tariffs, alliance, defensive_pact, offer_embassy) para a proposta formal chegar ao envelope diplomático do jogo. Se ele pediu ou propôs algo FORMAL fora de tratado (cerimônia, convite, casamento, dote, empréstimo, presente, ultimato, visita de Estado), além da mensagem crie também o EVENTO (campo event) que aparece na tela dele: 2 ou 3 opções que são estritamente decisões/respostas DELE (nunca ações do seu país! ex.: aceitar, contrapropor, recusar), efeitos do ponto de vista dele, nomes reais desta partida e português com todos os acentos (ã, é, ç, ô). NUNCA prometa na fala enviar emissários, tratado, tarifas, comércio, aliança, pacto, empréstimo ou visita sem preencher treaty ou event neste mesmo turno." + chatDealReason(playerPreview) + (typeof getTypedTextPromptNote === "function" ? getTypedTextPromptNote(text) : "");   // [FRENTE:chat_eventos]
+  const dmReason = "o jogador humano te mandou mensagem privada: SEMPRE responda a ele (to: PLAYER), mesmo que seja só uma frase curta de cortesia. Se você concordar ou propuser tratado/tarifa/comércio/aliança/pacto/embaixada/investimento/subsídio, PREENCHA também o campo treaty (op:\"propose\", with:\"PLAYER\", article em AGENT_TREATIES, ex.: trade_privilege, no_tariffs, alliance, defensive_pact, offer_embassy) para a proposta formal chegar ao envelope diplomático do jogo. Se ele pediu ou propôs algo FORMAL fora de tratado (cerimônia, convite, casamento, dote, empréstimo, presente, ultimato, visita de Estado), além da mensagem crie também o EVENTO (campo event) que aparece na tela dele: 2 ou 3 opções que são estritamente decisões/respostas DELE (nunca ações do seu país! ex.: aceitar, contrapropor, recusar), efeitos do ponto de vista dele, nomes reais desta partida e português com todos os acentos (ã, é, ç, ô). NUNCA prometa na fala enviar emissários, tratado, tarifas, comércio, aliança, pacto, empréstimo ou visita sem preencher treaty ou event neste mesmo turno." + chatDealReason(text) + (typeof getTypedTextPromptNote === "function" ? getTypedTextPromptNote(text) : "");   // [FRENTE:chat_eventos]
   const tFirst0 = Date.now();
   try { did = (await agentTurn(c, snap, countries, playerTag, dmReason, { left: 1 }, true, firstTurnOpts)) || []; }
   catch (e) { dmErr = e; console.warn("agente dm", tag, e); }
@@ -54706,8 +54817,8 @@ async function processLobbyJob(job) {
       }
       ensureDiploSlot(allyObj);
       const pName = (snap && snap.name) || playerTag;
-      const pRuler = (snap && snap.ruler && snap.ruler.name) || "Vossa Excelência";
-      const foeStr = (job.enemyNames && job.enemyNames.length ? job.enemyNames : (job.enemies || [])).join(", ") || "nossos inimigos";
+      const pRuler = (snap && snap.ruler && snap.ruler.name) || gameText("Your Excellency", "Vossa Excelência", "阁下");
+      const foeStr = (job.enemyNames && job.enemyNames.length ? job.enemyNames : (job.enemies || [])).join(isGameZh() ? "、" : ", ") || gameText("our enemies", "nossos inimigos", "我们的敌国");
       let thankText = "";
       let bubbleLine = "";
       const route = resolveProviderForCall("dm");
@@ -54729,7 +54840,11 @@ async function processLobbyJob(job) {
       if (councilSessionEpoch !== _jobEp) return;
       }
       if (!thankText) {
-        thankText = isGameEn()
+        thankText = isGameZh()
+          ? (job.unconditional ? `贵国不求回报便出兵对抗${foeStr}，这份情谊我们铭记于心。愿两国并肩作战，直至胜利。`
+            : job.negotiatedWarDeal ? `贵国依约对${foeStr}参战，我们也会履行承诺。`
+            : `欣闻贵军已向${foeStr}进发，愿与贵国商定协同进军的计划。`)
+          : isGameEn()
           ? (job.unconditional
               ? `Thank you for joining against ${foeStr} without asking anything in return. We will not forget it — count on us until this war is won.`
               : (job.negotiatedWarDeal
@@ -54741,9 +54856,9 @@ async function processLobbyJob(job) {
                 ? `Vi que você entrou contra ${foeStr} como combinamos. Palavra cumprida — vou honrar a minha parte.`
                 : `Bom ver suas tropas entrando contra ${foeStr}. Vamos coordenar o avanço juntos.`));
       }
-      if (!bubbleLine) bubbleLine = isGameEn() ? `${allyObj.name} thanks ${pName} for joining the war` : `${allyObj.name} agradece o apoio de ${pName} na guerra`;
+      if (!bubbleLine) bubbleLine = gameText(`${allyObj.name} thanks ${pName} for joining the war`, `${allyObj.name} agradece o apoio de ${pName} na guerra`, `${allyObj.name}感谢${pName}参战相助`);
       agentSend(aTag, "PLAYER", thankText, playerTag);
-      dmPush(aTag, "SYS", isGameEn() ? (job.unconditional ? "Unconditional war aid recognized (+35 trust)" : "War alliance recognized (+20 trust)") : (job.unconditional ? "Apoio incondicional na guerra reconhecido (+35 confiança)" : "Aliança na guerra reconhecida (+20 confiança)"), { kind: "info", val: isGameEn() ? `Against ${foeStr}` : `Contra ${foeStr}` });
+      dmPush(aTag, "SYS", isGameZh() ? (job.unconditional ? "对方感谢无条件军事援助（信任 +35）" : "对方认可战时同盟（信任 +20）") : isGameEn() ? (job.unconditional ? "Unconditional war aid recognized (+35 trust)" : "War alliance recognized (+20 trust)") : (job.unconditional ? "Apoio incondicional na guerra reconhecido (+35 confiança)" : "Aliança na guerra reconhecida (+20 confiança)"), { kind: "info", val: gameText(`Against ${foeStr}`, `Contra ${foeStr}`, `对抗${foeStr}`) });
       if (!dynamicFields.dmMood) dynamicFields.dmMood = {};
       dynamicFields.dmMood[aTag] = "ai_happy";
       try { queueFunnyRulerVoice(aTag, thankText, "ai_talk_happy", (allyObj && allyObj.ruler) || ""); writeLiveDmGui({ tag: aTag, name: (allyObj && allyObj.name) || aTag, seq: (dynamicFields.dmSeq || {})[aTag] || `dm_${Date.now()}`, mood: "ai_happy", playerText: "", aiText: thankText, readId: liveDmReadToken(aTag, thankText) }); } catch {}
@@ -54751,15 +54866,15 @@ async function processLobbyJob(job) {
         if (typeof bubbleOffer === "function") {
           bubbleOffer(allyObj, agentGet(aTag), {
             text: bubbleLine,
-            sentido: `${allyObj.name} agradece sua entrada na guerra contra ${foeStr}`,
+            sentido: isGameZh() ? `${allyObj.name}感谢我国出兵对抗${foeStr}` : `${allyObj.name} agradece sua entrada na guerra contra ${foeStr}`,
             dm: thankText,
-            why: `${allyObj.name} reconhece sua ajuda militar com gratidão e +confiança`,
-            agenda: "consolidar aliança de guerra",
+            why: isGameZh() ? `${allyObj.name}感谢我国的军事援助，双方信任有所增加` : `${allyObj.name} reconhece sua ajuda militar com gratidão e +confiança`,
+            agenda: isGameZh() ? "巩固战时同盟" : "consolidar aliança de guerra",
             tone: "ally"
           }, snap, extCountries, playerTag, { force: true, expectAsyncEvent: false, skipDmSend: true });
         }
       } catch {}
-      pushNotes([isGameEn() ? `${allyObj.name} thanked you for joining the war against ${foeStr}${job.unconditional ? " (unconditional support)" : ""}.` : `${allyObj.name} agradeceu sua entrada na guerra contra ${foeStr}${job.unconditional ? " (apoio incondicional)" : ""}.`], { notify: true });
+      pushNotes([isGameZh() ? `${allyObj.name}感谢我国${job.unconditional ? "无条件" : ""}参加对${foeStr}的战争。` : isGameEn() ? `${allyObj.name} thanked you for joining the war against ${foeStr}${job.unconditional ? " (unconditional support)" : ""}.` : `${allyObj.name} agradeceu sua entrada na guerra contra ${foeStr}${job.unconditional ? " (apoio incondicional)" : ""}.`], { notify: true });
       councilSave();
       dmPublish(extCountries);
       await writeDynamicYml();
@@ -54780,7 +54895,7 @@ async function processLobbyJob(job) {
       }
       ensureDiploSlot(tgtObj);
       const pName = (snap && snap.name) || playerTag;
-      const pRuler = (snap && snap.ruler && snap.ruler.name) || "Vossa Excelência";
+      const pRuler = (snap && snap.ruler && snap.ruler.name) || gameText("Your Excellency", "Vossa Excelência", "阁下");
       const ag = agentGet(tTag);
       const rb = agentRel(tTag, playerTag);
       const trustNow = rb ? rb.trust : 0;
@@ -54817,25 +54932,27 @@ async function processLobbyJob(job) {
       }
       if (!reactText) {
         if (isPos) {
-          reactText = `${pRuler}, ${tgtObj.name} registra com profunda gratidão o gesto de ${pName} (${job.label}). Nossa chancelaria guardará memória fiel deste apoio.`;
+          reactText = isGameZh() ? `${pRuler}，${tgtObj.name}感谢${pName}的支持。我国将铭记这一善举。` : `${pRuler}, ${tgtObj.name} registra com profunda gratidão o gesto de ${pName} (${job.label}). Nossa chancelaria guardará memória fiel deste apoio.`;
         } else if (job.actKind === "expel_diplomats") {
-          reactText = `${pRuler}, nossos enviados recolheram as credenciais. ${tgtObj.name} toma nota da afronta de ${pName} e responderá na mesma moeda.`;
+          reactText = isGameZh() ? `${pRuler}，我国使节已收回国书。${tgtObj.name}将对${pName}的此番举动采取对等措施。` : `${pRuler}, nossos enviados recolheram as credenciais. ${tgtObj.name} toma nota da afronta de ${pName} e responderá na mesma moeda.`;
         } else if (job.actKind === "broke_treaty" || job.actKind === "repudiate_obligation") {
-          reactText = `${pRuler}, rasgar compromissos solenes tem preço. Depois de hoje, nenhuma assinatura de ${pName} valerá o papel em que está escrita diante de ${tgtObj.name}.`;
+          reactText = isGameZh() ? `${pRuler}，背弃郑重作出的承诺须付出代价。此后，${tgtObj.name}将不再轻信${pName}的签字。` : `${pRuler}, rasgar compromissos solenes tem preço. Depois de hoje, nenhuma assinatura de ${pName} valerá o papel em que está escrita diante de ${tgtObj.name}.`;
         } else {
-          reactText = `${pRuler}, ${tgtObj.name} não esquecerá esta traição de ${pName} (${job.label}). Toda a confiança que havia entre nossas capitais acaba de ruir.`;
+          reactText = isGameZh() ? `${pRuler}，${tgtObj.name}不会忘记${pName}的背信之举。两国曾有的信任已荡然无存。` : `${pRuler}, ${tgtObj.name} não esquecerá esta traição de ${pName} (${job.label}). Toda a confiança que havia entre nossas capitais acaba de ruir.`;
         }
       }
       const enAct = isGameEn();
-      const jobLblLoc = enAct ? translateRuntimePtToEn(job.label, true) : job.label;
+      const jobLblLoc = enAct && !isGameZh() ? translateRuntimePtToEn(job.label, true) : job.label;
       if (!bubbleLine) {
-        bubbleLine = enAct
+        bubbleLine = isGameZh()
+          ? `${tgtObj.name}${isPos ? "感谢" : "谴责"}${pName}：${jobLblLoc}`
+          : enAct
           ? (isPos ? `${tgtObj.name} thanks ${pName}: ${jobLblLoc}` : `${tgtObj.name} condemns ${pName}: ${jobLblLoc}`)
           : (isPos ? `${tgtObj.name} agradece a ${pName}: ${job.label}` : `${tgtObj.name} repudia ${pName}: ${job.label}`);
       }
       agentSend(tTag, "PLAYER", reactText, playerTag);
-      const deltaStr = `${job.trustDelta >= 0 ? "+" : ""}${job.trustDelta} ${enAct ? "trust" : "confiança"}`;
-      dmPush(tTag, "SYS", `${jobLblLoc.charAt(0).toUpperCase() + jobLblLoc.slice(1)} (${deltaStr})`, { kind: "info", val: enAct ? (job.warGratitudeCancelled ? "War gratitude cancelled" : (isPos ? "Favor recorded" : "Resentment recorded")) : (job.warGratitudeCancelled ? "Gratidão de guerra cancelada" : (isPos ? "Favor registrado" : "Ressentimento registrado")) });
+      const deltaStr = `${job.trustDelta >= 0 ? "+" : ""}${job.trustDelta} ${gameText("trust", "confiança", "信任")}`;
+      dmPush(tTag, "SYS", `${jobLblLoc.charAt(0).toUpperCase() + jobLblLoc.slice(1)} (${deltaStr})`, { kind: "info", val: isGameZh() ? (job.warGratitudeCancelled ? "参战恩情已抵消" : isPos ? "对方记下了这份人情" : "对方记下了这笔怨恨") : enAct ? (job.warGratitudeCancelled ? "War gratitude cancelled" : (isPos ? "Favor recorded" : "Resentment recorded")) : (job.warGratitudeCancelled ? "Gratidão de guerra cancelada" : (isPos ? "Favor registrado" : "Ressentimento registrado")) });
       if (!dynamicFields.dmMood) dynamicFields.dmMood = {};
       dynamicFields.dmMood[tTag] = resolveExpressiveDmMood(job.dmMood || (isPos ? "ai_happy" : "ai_angry"), reactText, "", Number(job.trustDelta) || 0);
       try { queueFunnyRulerVoice(tTag, reactText, dynamicFields.dmMood[tTag], (tgtObj && tgtObj.ruler) || ""); writeLiveDmGui({ tag: tTag, name: (tgtObj && tgtObj.name) || tTag, seq: (dynamicFields.dmSeq || {})[tTag] || `dm_${Date.now()}`, mood: dynamicFields.dmMood[tTag] || "ai_talk", playerText: "", aiText: reactText, readId: liveDmReadToken(tTag, reactText) }); } catch {}
@@ -54843,15 +54960,15 @@ async function processLobbyJob(job) {
         if (typeof bubbleOffer === "function") {
           bubbleOffer(tgtObj, ag, {
             text: bubbleLine,
-            sentido: job.summary || `${tgtObj.name} reage a ${job.label}`,
+            sentido: job.summary || (isGameZh() ? `${tgtObj.name}回应了${job.label}` : `${tgtObj.name} reage a ${job.label}`),
             dm: reactText,
-            why: `${tgtObj.name} reagiu ao seu gesto (${deltaStr})`,
-            agenda: isPos ? "retribuir apoio do jogador" : "responder à hostilidade do jogador",
+            why: isGameZh() ? `${tgtObj.name}回应了我国的外交行动（${deltaStr}）` : `${tgtObj.name} reagiu ao seu gesto (${deltaStr})`,
+            agenda: isGameZh() ? (isPos ? "回报我国的支持" : "回应我国的敌对行动") : (isPos ? "retribuir apoio do jogador" : "responder à hostilidade do jogador"),
             tone: job.bubbleTone || (isPos ? "gold" : "red")
           }, snap, extCountries, playerTag, { force: true, expectAsyncEvent: false, skipDmSend: true });
         }
       } catch {}
-      pushNotes([job.summary || `${tgtObj.name} reagiu a ${pName}: ${job.label}.`], { notify: true });
+      pushNotes([job.summary || (isGameZh() ? `${tgtObj.name}回应了${pName}的外交行动：${job.label}。` : `${tgtObj.name} reagiu a ${pName}: ${job.label}.`)], { notify: true });
       councilSave();
       dmPublish(extCountries);
       await writeDynamicYml();
@@ -55041,7 +55158,7 @@ async function processLobbyJob(job) {
                     if (pub === "shown" && dynamicFields.storyLast && dynamicFields.storyLast.seq) tM.dispatch.seq = dynamicFields.storyLast.seq;
                   }
                   const cleanT = lobbyClean(winner.ev.title, 80).replace(/[«»"“”]/g, "");
-                  if (pub === "shown") pushNotes([`${winner.c.name} enviou o evento "${cleanT}" sobre a crise regional`], { notify: false });
+                  if (pub === "shown") pushNotes([gameText(`${winner.c.name} sent the event "${cleanT}" about the regional crisis.`, `${winner.c.name} enviou o evento "${cleanT}" sobre a crise regional`, `${winner.c.name}就地区危机发来外交事件“${cleanT}”。`)], { notify: false });
                   agentRemember(winner.c.tag, `mandei ao jogador o evento de crise regional "${winner.ev.title}"`);
                   dispatchState = `${winner.c.tag}:${pub}`;
                   ponteLogAppend(`[OUTREACH] month=${miR} player=${playerTag} tag=${winner.c.tag} mode=${ev.kind === "play_sway" ? "event_regional_sway" : "event_regional_crisis"} prio=${winner.priority} pub=${pub} discarded="none"`).catch(() => {});
@@ -55145,8 +55262,8 @@ async function processLobbyJob(job) {
         try {
           const is429Live = !!(writeErr && /429|RESOURCE_EXHAUSTED|quota/i.test(String(writeErr.message || "")));
           const fbTxt = is429Live
-            ? (enMode ? "API quota exhausted; try again in a few minutes." : "A cota da chave do Gemini acabou; tente em alguns minutos.")
-            : (enMode ? "We are ready to hear your counterproposal on this dispatch." : "Estamos prontos para ouvir sua contraproposta sobre este despacho.");
+            ? gameLoc11("apiQuota")
+            : gameText("We are ready to hear your counterproposal on this dispatch.", "Estamos prontos para ouvir sua contraproposta sobre este despacho.", "我们愿听取贵国对此事的还价。");
           writeLiveDmGui({ tag, name: (c && c.name) || tag, seq: `dm_sw_${Date.now()}`, mood: "ai_talk", playerText: "", aiText: fbTxt });
         } catch {}
       }
@@ -55211,7 +55328,8 @@ async function processLobbyJob(job) {
     }
     if (job.kind === "reply" && n === 0) {
       const errMsg = String(replyErr && replyErr.message || "");
-      lobbyPushLine("Gabinete", "", errMsg.includes("429") ? "(sem resposta: a cota da API acabou por agora; tente em alguns minutos)" : "(sem resposta: a IA demorou ou falhou; tente enviar de novo)", false);
+      const why = errMsg.includes("429") ? gameLoc11("apiQuota") : gameText("The AI did not reply. Please try again.", "(sem resposta: a IA demorou ou falhou; tente enviar de novo)", "AI 未回复，请重新发送。");
+      lobbyPushLine("Gabinete", "", why, false);
       dynamicFields.lobbyUnread += 1;
       n = 1;
     }
@@ -55284,7 +55402,7 @@ function sguiName(cmd) {
   if ((m = s.match(/^event\s+(ai_sel|ai_selo)\.(\d+)$/i))) name = `ai_sg_${m[1].toLowerCase().slice(3)}_${m[2]}`;
   else if ((m = s.match(/^event\s+([a-z_0-9]+)\.(\d+)$/i))) name = `ai_sg_${m[1].toLowerCase()}_${m[2]}`;
   else if ((m = s.match(/^sgui\s+(ai_sg_[a-z_0-9]+)$/i))) name = m[1].toLowerCase();
-  if (name && sguiSet().has(name)) return name;
+  if (name && (sguiSet().has(name) || vcScriptedGuiAllowed(name))) return name;
   console.warn("[sgui] comando sem scripted_gui, descartado:", s);
   return "";
 }
@@ -55634,7 +55752,7 @@ function onInGameRequest(payload, nativeLobbyText = null, nativeAwaitSeq = "") {
           actorName: it.fromName || it.fromTag,
           target: (gameState && gameState.tag) || "",
           targetName: pName,
-          text: isGameEn() ? `${it.fromName || it.fromTag} and ${pName} signed a treaty: ${artLbl}.` : `${it.fromName || it.fromTag} e ${pName} assinaram um tratado: ${artLbl}.`,
+          text: gameText(`${it.fromName || it.fromTag} and ${pName} signed a treaty: ${artLbl}.`, `${it.fromName || it.fromTag} e ${pName} assinaram um tratado: ${artLbl}.`, `${it.fromName || it.fromTag}与${pName}已签订条约：${artLbl}。`),
           isRumor: false
         });
       }
@@ -55840,7 +55958,7 @@ function onInGameRequest(payload, nativeLobbyText = null, nativeAwaitSeq = "") {
     // [FRENTE:conselho_vivo] fim
     // o chat e a central: "DECRETO" vira decreto e "AUD:<nome>" vira audiencia; a resposta volta no proprio chat
     if (msg && target.toUpperCase() === "DECRETO") {
-      lobbyPushLine((typeof gameLoc11 === "function" && gameLoc11("you")) || (isGameEn() ? "You" : "Você"), "", `(decreto) ${msg}`, true);
+      lobbyPushLine((typeof gameLoc11 === "function" && gameLoc11("you")) || (isGameEn() ? "You" : "Você"), "", isGameZh() ? `（敕令）${msg}` : `(decreto) ${msg}`, true);
       const seqBefore = dynamicFields.seq;
       dynamicFields.lobbySeq = `lob_${Date.now()}`;
       writeDynamicYml();
@@ -55848,7 +55966,9 @@ function onInGameRequest(payload, nativeLobbyText = null, nativeAwaitSeq = "") {
       processInGameDecree(msg).then(() => {
         if (epoch !== councilSessionEpoch) return;
         const ok = dynamicFields.seq !== seqBefore && String(dynamicFields.seq).startsWith("dec_");
-        lobbyPushLine("Gabinete", "", ok ? `decreto pronto: ${dynamicFields.title} (aplicado quando você pausar)` : "não deu pra redigir esse decreto agora (IA ocupada ou sem resposta), tenta de novo", false);
+        lobbyPushLine("Gabinete", "", ok
+          ? gameText(`Decree ready: ${dynamicFields.title} (applies when you pause)`, `decreto pronto: ${dynamicFields.title} (aplicado quando você pausar)`, `敕令已拟就：${dynamicFields.title}。暂停游戏后生效。`)
+          : gameText("The AI could not draft the decree. Please try again.", "não deu pra redigir esse decreto agora (IA ocupada ou sem resposta), tenta de novo", "AI 未能拟就这道敕令，请重试。"), false);
         dynamicFields.lobbySeq = `lob_${Date.now()}`;
         bumpReply();   // [FRENTE:chat_fix 24/11] resposta/destrave de um envio do jogador
         writeDynamicYml();
@@ -55856,8 +55976,8 @@ function onInGameRequest(payload, nativeLobbyText = null, nativeAwaitSeq = "") {
       return;
     }
     if (msg && target.toUpperCase().startsWith("AUD:")) {
-      const who = target.slice(4).trim() || "Conselheiro Imperial IA";
-      lobbyPushLine((typeof gameLoc11 === "function" && gameLoc11("you")) || (isGameEn() ? "You" : "Você"), "", `(para ${who}) ${msg}`, true);
+      const who = target.slice(4).trim() || gameText("AI Diplomatic Adviser", "Conselheiro Imperial IA", "AI 外交顾问");
+      lobbyPushLine((typeof gameLoc11 === "function" && gameLoc11("you")) || (isGameEn() ? "You" : "Você"), "", gameText(`(to ${who}) ${msg}`, `(para ${who}) ${msg}`, `（致${who}）${msg}`), true);
       dynamicFields.lobbySeq = `lob_${Date.now()}`;
       writeDynamicYml();
       const epoch = councilSessionEpoch;
@@ -55866,7 +55986,7 @@ function onInGameRequest(payload, nativeLobbyText = null, nativeAwaitSeq = "") {
         const last = chatHistory[chatHistory.length - 1];
         if (last && last.role === "IA") {
           lobbyPushLine(last.speaker, "", last.text, false);
-          if (dynamicFields.proposedLabel) lobbyPushLine("Gabinete", "", `proposta na mesa: ${dynamicFields.proposedLabel} (botão Assinar acordo no chat)`, false);
+          if (dynamicFields.proposedLabel) lobbyPushLine("Gabinete", "", gameText(`Proposal: ${dynamicFields.proposedLabel} (use the Sign agreement button in chat)`, `proposta na mesa: ${dynamicFields.proposedLabel} (botão Assinar acordo no chat)`, `收到提案：${dynamicFields.proposedLabel}。可在交谈窗口签署协定。`), false);
         }
         dynamicFields.lobbySeq = `lob_${Date.now()}`;
         bumpReply();   // [FRENTE:chat_fix 24/11] resposta/destrave de um envio do jogador
@@ -55895,7 +56015,7 @@ function onInGameRequest(payload, nativeLobbyText = null, nativeAwaitSeq = "") {
     if (sep > 0) {
       const target = rest.slice(0, sep).trim();
       const msg = rest.slice(sep + 1).trim() || assembleTyped("c");
-      if (msg) processInGameChat(target || "Conselheiro Imperial IA", msg);
+      if (msg) processInGameChat(target || gameText("AI Diplomatic Adviser", "Conselheiro Imperial IA", "AI 外交顾问"), msg);
     }
   }
 }

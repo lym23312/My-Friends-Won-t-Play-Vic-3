@@ -1,0 +1,12 @@
+{
+  "name": "My Friends Won't Play Vic 3 本地桥接",
+  "id": "ai_great_powers_zh",
+  "version": "1.0.3",
+  "game_id": "victoria3",
+  "supported_game_version": "1.15.*",
+  "short_description": "在游戏内显示本地桥接地址和启动说明。使用本仓库的启动脚本时，加载在 My Friends Won't Play Vic 3 之后。",
+  "tags": [
+    "Utilities"
+  ],
+  "relationships": []
+}
